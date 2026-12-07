@@ -10,7 +10,8 @@ from poke_env.environment.move import Move
 from config import OBS_DIM, PRE_RICH_OBS_DIM, PPOConfig, OWN_SET_OFFSET
 from ppo import PPOAgent
 from rich_observation import (BattleFlow, HISTORY_DIM, TIMER_DIM, TIMER_NAMES,
-                              SET_DIM, rich_features, static_move, own_set)
+                              SET_DIM, rich_features, static_move, own_set,
+                              DYNAMIC_KEEP, DYNAMIC_STATIC_OFFSET)
 from state_encoder import embed_battle
 
 
@@ -59,10 +60,11 @@ class RichObservationTests(unittest.TestCase):
         flow.record([['', 'switch', 'p1a: A', 'Torkoal, L50'], ['', 'turn', '1']])
         out = rich_features(battle, flow)
         start = HISTORY_DIM + TIMER_DIM
-        np.testing.assert_array_equal(out[start:start+3], [0, 1, 0])
-        self.assertAlmostEqual(out[start+5], move.current_pp / move.max_pp)
-        self.assertAlmostEqual(out[start+6], .4)
-        self.assertEqual(out[start+8], 1)
+        category = start + DYNAMIC_STATIC_OFFSET + 1
+        np.testing.assert_array_equal(out[category:category+3], [0, 1, 0])
+        self.assertAlmostEqual(out[start+DYNAMIC_KEEP.index(5)], move.current_pp / move.max_pp)
+        self.assertAlmostEqual(out[start+DYNAMIC_KEEP.index(6)], .4)
+        self.assertEqual(out[start+DYNAMIC_KEEP.index(8)], 1)
         self.assertEqual(static_move('protect')[3], 1)
         self.assertEqual(static_move('fakeout')[1], 1)
         changed = NS(**{**mon.__dict__, 'item': 'heatrock'})

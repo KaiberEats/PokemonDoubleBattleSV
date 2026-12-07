@@ -1,0 +1,3128 @@
+{
+  "schema_version": 1,
+  "source": {
+    "url": "https://www.smogon.com/stats/2024-08/chaos/gen9vgc2024regg-0.json.gz",
+    "moveset_url": "https://www.smogon.com/stats/2024-08/moveset/gen9vgc2024regg-0.txt.gz",
+    "month": "2024-08",
+    "format": "gen9vgc2024regg",
+    "rating_cutoff": 0,
+    "number_of_battles": 310689,
+    "denominator": "sum(pokemon.Abilities.values())",
+    "usage_definition": "100 * weighted move count / weighted Pokemon individual count; individual move adoption, not move-use frequency in battles",
+    "raw_count_matches_denominator": true,
+    "published_percentages_checked": 282,
+    "chaos_uncompressed_sha256": "387c6e9eca69bf918665749fff344aec4e0752cd456c92648bf2b21aff30c5c3",
+    "moveset_uncompressed_sha256": "b9a7d33210f923c93976db57996b270144c298359b76315fb302b8e3a2f3eda1"
+  },
+  "notes_ja": [
+    "2024年8月・レギュレーションGのPokemon Showdown全レート統計。実機の公式大会や現在の採用率ではありません。",
+    "各種の上位10技。変化技も含み、採用率はその技を覚えた個体の割合です。技を実際に使った回数の割合ではありません。",
+    "1個体が最大4技を覚えるため、技の採用率合計は100%を超えます。上位10技が完全な技構成や独立な確率を表すわけではありません。",
+    "採用率は小数点以下6桁で保持。公式movesetテキストに表示された技は小数点以下3桁の値と照合済みです。",
+    "30種すべてが元統計に存在します。相手の技構成を断定せず、被ダメージの仮説を作る事前分布として使用してください。"
+  ],
+  "teams": {
+    "team1": [
+      "fluttermane",
+      "ironhands",
+      "amoonguss",
+      "arcanine",
+      "landorustherian",
+      "chienpao"
+    ],
+    "team2": [
+      "pelipper",
+      "urshifurapidstrike",
+      "archaludon",
+      "rillaboom",
+      "kingambit",
+      "maushold"
+    ],
+    "team3": [
+      "torkoal",
+      "lilliganthisui",
+      "walkingwake",
+      "indeedeef",
+      "armarouge",
+      "salamence"
+    ],
+    "team4": [
+      "tornadus",
+      "chiyu",
+      "gholdengo",
+      "incineroar",
+      "gastrodon",
+      "baxcalibur"
+    ],
+    "team5": [
+      "porygon2",
+      "ursaluna",
+      "hariyama",
+      "primarina",
+      "bronzong",
+      "tsareena"
+    ]
+  },
+  "pokemon": {
+    "fluttermane": {
+      "name": "Flutter Mane",
+      "name_ja": "ハバタクカミ",
+      "teams": [
+        "team1"
+      ],
+      "raw_count": 137441,
+      "weighted_individual_count": 137441.0,
+      "published_percentages_checked": 10,
+      "moves": [
+        {
+          "id": "moonblast",
+          "name": "Moonblast",
+          "usage_percent": 81.786367,
+          "weighted_count": 112408.0,
+          "category": "Special",
+          "type": "Fairy",
+          "name_ja": "ムーンフォース"
+        },
+        {
+          "id": "shadowball",
+          "name": "Shadow Ball",
+          "usage_percent": 78.614096,
+          "weighted_count": 108048.0,
+          "category": "Special",
+          "type": "Ghost",
+          "name_ja": "シャドーボール"
+        },
+        {
+          "id": "dazzlinggleam",
+          "name": "Dazzling Gleam",
+          "usage_percent": 61.905836,
+          "weighted_count": 85084.0,
+          "category": "Special",
+          "type": "Fairy",
+          "name_ja": "マジカルシャイン"
+        },
+        {
+          "id": "protect",
+          "name": "Protect",
+          "usage_percent": 57.215096,
+          "weighted_count": 78637.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "まもる"
+        },
+        {
+          "id": "icywind",
+          "name": "Icy Wind",
+          "usage_percent": 42.664853,
+          "weighted_count": 58639.0,
+          "category": "Special",
+          "type": "Ice",
+          "name_ja": "こごえるかぜ"
+        },
+        {
+          "id": "taunt",
+          "name": "Taunt",
+          "usage_percent": 13.68951,
+          "weighted_count": 18815.0,
+          "category": "Status",
+          "type": "Dark",
+          "name_ja": "ちょうはつ"
+        },
+        {
+          "id": "thunderwave",
+          "name": "Thunder Wave",
+          "usage_percent": 10.00502,
+          "weighted_count": 13751.0,
+          "category": "Status",
+          "type": "Electric",
+          "name_ja": "でんじは"
+        },
+        {
+          "id": "mysticalfire",
+          "name": "Mystical Fire",
+          "usage_percent": 8.145313,
+          "weighted_count": 11195.0,
+          "category": "Special",
+          "type": "Fire",
+          "name_ja": "マジカルフレイム"
+        },
+        {
+          "id": "trickroom",
+          "name": "Trick Room",
+          "usage_percent": 7.04375,
+          "weighted_count": 9681.0,
+          "category": "Status",
+          "type": "Psychic",
+          "name_ja": "トリックルーム"
+        },
+        {
+          "id": "thunderbolt",
+          "name": "Thunderbolt",
+          "usage_percent": 6.358365,
+          "weighted_count": 8739.0,
+          "category": "Special",
+          "type": "Electric",
+          "name_ja": "１０まんボルト"
+        }
+      ]
+    },
+    "ironhands": {
+      "name": "Iron Hands",
+      "name_ja": "テツノカイナ",
+      "teams": [
+        "team1"
+      ],
+      "raw_count": 90706,
+      "weighted_individual_count": 90706.0,
+      "published_percentages_checked": 10,
+      "moves": [
+        {
+          "id": "drainpunch",
+          "name": "Drain Punch",
+          "usage_percent": 92.679646,
+          "weighted_count": 84066.0,
+          "category": "Physical",
+          "type": "Fighting",
+          "name_ja": "ドレインパンチ"
+        },
+        {
+          "id": "fakeout",
+          "name": "Fake Out",
+          "usage_percent": 89.270831,
+          "weighted_count": 80974.0,
+          "category": "Physical",
+          "type": "Normal",
+          "name_ja": "ねこだまし"
+        },
+        {
+          "id": "wildcharge",
+          "name": "Wild Charge",
+          "usage_percent": 74.868256,
+          "weighted_count": 67910.0,
+          "category": "Physical",
+          "type": "Electric",
+          "name_ja": "ワイルドボルト"
+        },
+        {
+          "id": "heavyslam",
+          "name": "Heavy Slam",
+          "usage_percent": 42.767843,
+          "weighted_count": 38793.0,
+          "category": "Physical",
+          "type": "Steel",
+          "name_ja": "ヘビーボンバー"
+        },
+        {
+          "id": "lowkick",
+          "name": "Low Kick",
+          "usage_percent": 18.600754,
+          "weighted_count": 16872.0,
+          "category": "Physical",
+          "type": "Fighting",
+          "name_ja": "けたぐり"
+        },
+        {
+          "id": "thunderpunch",
+          "name": "Thunder Punch",
+          "usage_percent": 13.340904,
+          "weighted_count": 12101.0,
+          "category": "Physical",
+          "type": "Electric",
+          "name_ja": "かみなりパンチ"
+        },
+        {
+          "id": "voltswitch",
+          "name": "Volt Switch",
+          "usage_percent": 12.263797,
+          "weighted_count": 11124.0,
+          "category": "Special",
+          "type": "Electric",
+          "name_ja": "ボルトチェンジ"
+        },
+        {
+          "id": "protect",
+          "name": "Protect",
+          "usage_percent": 9.854916,
+          "weighted_count": 8939.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "まもる"
+        },
+        {
+          "id": "swordsdance",
+          "name": "Swords Dance",
+          "usage_percent": 9.442595,
+          "weighted_count": 8565.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "つるぎのまい"
+        },
+        {
+          "id": "closecombat",
+          "name": "Close Combat",
+          "usage_percent": 8.682998,
+          "weighted_count": 7876.0,
+          "category": "Physical",
+          "type": "Fighting",
+          "name_ja": "インファイト"
+        }
+      ]
+    },
+    "amoonguss": {
+      "name": "Amoonguss",
+      "name_ja": "モロバレル",
+      "teams": [
+        "team1"
+      ],
+      "raw_count": 127427,
+      "weighted_individual_count": 127427.0,
+      "published_percentages_checked": 6,
+      "moves": [
+        {
+          "id": "spore",
+          "name": "Spore",
+          "usage_percent": 98.596059,
+          "weighted_count": 125638.0,
+          "category": "Status",
+          "type": "Grass",
+          "name_ja": "キノコのほうし"
+        },
+        {
+          "id": "ragepowder",
+          "name": "Rage Powder",
+          "usage_percent": 94.990858,
+          "weighted_count": 121044.0,
+          "category": "Status",
+          "type": "Bug",
+          "name_ja": "いかりのこな"
+        },
+        {
+          "id": "protect",
+          "name": "Protect",
+          "usage_percent": 75.750822,
+          "weighted_count": 96527.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "まもる"
+        },
+        {
+          "id": "pollenpuff",
+          "name": "Pollen Puff",
+          "usage_percent": 71.340454,
+          "weighted_count": 90907.0,
+          "category": "Special",
+          "type": "Bug",
+          "name_ja": "かふんだんご"
+        },
+        {
+          "id": "sludgebomb",
+          "name": "Sludge Bomb",
+          "usage_percent": 29.287357,
+          "weighted_count": 37320.0,
+          "category": "Special",
+          "type": "Poison",
+          "name_ja": "ヘドロばくだん"
+        },
+        {
+          "id": "clearsmog",
+          "name": "Clear Smog",
+          "usage_percent": 15.744701,
+          "weighted_count": 20063.0,
+          "category": "Special",
+          "type": "Poison",
+          "name_ja": "クリアスモッグ"
+        },
+        {
+          "id": "gigadrain",
+          "name": "Giga Drain",
+          "usage_percent": 3.683678,
+          "weighted_count": 4694.0,
+          "category": "Special",
+          "type": "Grass",
+          "name_ja": "ギガドレイン"
+        },
+        {
+          "id": "foulplay",
+          "name": "Foul Play",
+          "usage_percent": 2.231081,
+          "weighted_count": 2843.0,
+          "category": "Physical",
+          "type": "Dark",
+          "name_ja": "イカサマ"
+        },
+        {
+          "id": "toxic",
+          "name": "Toxic",
+          "usage_percent": 2.088254,
+          "weighted_count": 2661.0,
+          "category": "Status",
+          "type": "Poison",
+          "name_ja": "どくどく"
+        },
+        {
+          "id": "synthesis",
+          "name": "Synthesis",
+          "usage_percent": 0.947209,
+          "weighted_count": 1207.0,
+          "category": "Status",
+          "type": "Grass",
+          "name_ja": "こうごうせい"
+        }
+      ]
+    },
+    "arcanine": {
+      "name": "Arcanine",
+      "name_ja": "ウインディ",
+      "teams": [
+        "team1"
+      ],
+      "raw_count": 3178,
+      "weighted_individual_count": 3178.0,
+      "published_percentages_checked": 10,
+      "moves": [
+        {
+          "id": "flareblitz",
+          "name": "Flare Blitz",
+          "usage_percent": 74.040277,
+          "weighted_count": 2353.0,
+          "category": "Physical",
+          "type": "Fire",
+          "name_ja": "フレアドライブ"
+        },
+        {
+          "id": "extremespeed",
+          "name": "Extreme Speed",
+          "usage_percent": 65.040906,
+          "weighted_count": 2067.0,
+          "category": "Physical",
+          "type": "Normal",
+          "name_ja": "しんそく"
+        },
+        {
+          "id": "protect",
+          "name": "Protect",
+          "usage_percent": 52.580239,
+          "weighted_count": 1671.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "まもる"
+        },
+        {
+          "id": "willowisp",
+          "name": "Will-O-Wisp",
+          "usage_percent": 50.409062,
+          "weighted_count": 1602.0,
+          "category": "Status",
+          "type": "Fire",
+          "name_ja": "おにび"
+        },
+        {
+          "id": "snarl",
+          "name": "Snarl",
+          "usage_percent": 28.225299,
+          "weighted_count": 897.0,
+          "category": "Special",
+          "type": "Dark",
+          "name_ja": "バークアウト"
+        },
+        {
+          "id": "closecombat",
+          "name": "Close Combat",
+          "usage_percent": 19.288861,
+          "weighted_count": 613.0,
+          "category": "Physical",
+          "type": "Fighting",
+          "name_ja": "インファイト"
+        },
+        {
+          "id": "helpinghand",
+          "name": "Helping Hand",
+          "usage_percent": 14.852108,
+          "weighted_count": 472.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "てだすけ"
+        },
+        {
+          "id": "flamethrower",
+          "name": "Flamethrower",
+          "usage_percent": 10.63562,
+          "weighted_count": 338.0,
+          "category": "Special",
+          "type": "Fire",
+          "name_ja": "かえんほうしゃ"
+        },
+        {
+          "id": "morningsun",
+          "name": "Morning Sun",
+          "usage_percent": 10.572687,
+          "weighted_count": 336.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "あさのひざし"
+        },
+        {
+          "id": "heatwave",
+          "name": "Heat Wave",
+          "usage_percent": 9.030837,
+          "weighted_count": 287.0,
+          "category": "Special",
+          "type": "Fire",
+          "name_ja": "ねっぷう"
+        }
+      ]
+    },
+    "landorustherian": {
+      "name": "Landorus-Therian",
+      "name_ja": "ランドロス（霊獣）",
+      "teams": [
+        "team1"
+      ],
+      "raw_count": 14557,
+      "weighted_individual_count": 14557.0,
+      "published_percentages_checked": 10,
+      "moves": [
+        {
+          "id": "uturn",
+          "name": "U-turn",
+          "usage_percent": 84.419867,
+          "weighted_count": 12289.0,
+          "category": "Physical",
+          "type": "Bug",
+          "name_ja": "とんぼがえり"
+        },
+        {
+          "id": "rockslide",
+          "name": "Rock Slide",
+          "usage_percent": 73.016418,
+          "weighted_count": 10629.0,
+          "category": "Physical",
+          "type": "Rock",
+          "name_ja": "いわなだれ"
+        },
+        {
+          "id": "stompingtantrum",
+          "name": "Stomping Tantrum",
+          "usage_percent": 59.057498,
+          "weighted_count": 8597.0,
+          "category": "Physical",
+          "type": "Ground",
+          "name_ja": "じだんだ"
+        },
+        {
+          "id": "earthquake",
+          "name": "Earthquake",
+          "usage_percent": 52.861166,
+          "weighted_count": 7695.0,
+          "category": "Physical",
+          "type": "Ground",
+          "name_ja": "じしん"
+        },
+        {
+          "id": "terablast",
+          "name": "Tera Blast",
+          "usage_percent": 33.104348,
+          "weighted_count": 4819.0,
+          "category": "Special",
+          "type": "Normal",
+          "name_ja": "テラバースト"
+        },
+        {
+          "id": "protect",
+          "name": "Protect",
+          "usage_percent": 22.930549,
+          "weighted_count": 3338.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "まもる"
+        },
+        {
+          "id": "crunch",
+          "name": "Crunch",
+          "usage_percent": 9.885279,
+          "weighted_count": 1439.0,
+          "category": "Physical",
+          "type": "Dark",
+          "name_ja": "かみくだく"
+        },
+        {
+          "id": "taunt",
+          "name": "Taunt",
+          "usage_percent": 7.034416,
+          "weighted_count": 1024.0,
+          "category": "Status",
+          "type": "Dark",
+          "name_ja": "ちょうはつ"
+        },
+        {
+          "id": "earthpower",
+          "name": "Earth Power",
+          "usage_percent": 5.591811,
+          "weighted_count": 814.0,
+          "category": "Special",
+          "type": "Ground",
+          "name_ja": "だいちのちから"
+        },
+        {
+          "id": "brickbreak",
+          "name": "Brick Break",
+          "usage_percent": 4.891118,
+          "weighted_count": 712.0,
+          "category": "Physical",
+          "type": "Fighting",
+          "name_ja": "かわらわり"
+        }
+      ]
+    },
+    "chienpao": {
+      "name": "Chien-Pao",
+      "name_ja": "パオジアン",
+      "teams": [
+        "team1"
+      ],
+      "raw_count": 68329,
+      "weighted_individual_count": 68329.0,
+      "published_percentages_checked": 9,
+      "moves": [
+        {
+          "id": "suckerpunch",
+          "name": "Sucker Punch",
+          "usage_percent": 85.157108,
+          "weighted_count": 58187.0,
+          "category": "Physical",
+          "type": "Dark",
+          "name_ja": "ふいうち"
+        },
+        {
+          "id": "protect",
+          "name": "Protect",
+          "usage_percent": 84.778059,
+          "weighted_count": 57928.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "まもる"
+        },
+        {
+          "id": "sacredsword",
+          "name": "Sacred Sword",
+          "usage_percent": 66.002722,
+          "weighted_count": 45099.0,
+          "category": "Physical",
+          "type": "Fighting",
+          "name_ja": "せいなるつるぎ"
+        },
+        {
+          "id": "iciclecrash",
+          "name": "Icicle Crash",
+          "usage_percent": 54.070746,
+          "weighted_count": 36946.0,
+          "category": "Physical",
+          "type": "Ice",
+          "name_ja": "つららおとし"
+        },
+        {
+          "id": "icespinner",
+          "name": "Ice Spinner",
+          "usage_percent": 43.132491,
+          "weighted_count": 29472.0,
+          "category": "Physical",
+          "type": "Ice",
+          "name_ja": "アイススピナー"
+        },
+        {
+          "id": "throatchop",
+          "name": "Throat Chop",
+          "usage_percent": 25.792855,
+          "weighted_count": 17624.0,
+          "category": "Physical",
+          "type": "Dark",
+          "name_ja": "じごくづき"
+        },
+        {
+          "id": "crunch",
+          "name": "Crunch",
+          "usage_percent": 11.271934,
+          "weighted_count": 7702.0,
+          "category": "Physical",
+          "type": "Dark",
+          "name_ja": "かみくだく"
+        },
+        {
+          "id": "iceshard",
+          "name": "Ice Shard",
+          "usage_percent": 9.44255,
+          "weighted_count": 6452.0,
+          "category": "Physical",
+          "type": "Ice",
+          "name_ja": "こおりのつぶて"
+        },
+        {
+          "id": "swordsdance",
+          "name": "Swords Dance",
+          "usage_percent": 3.10849,
+          "weighted_count": 2124.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "つるぎのまい"
+        },
+        {
+          "id": "psychicfangs",
+          "name": "Psychic Fangs",
+          "usage_percent": 2.802617,
+          "weighted_count": 1915.0,
+          "category": "Physical",
+          "type": "Psychic",
+          "name_ja": "サイコファング"
+        }
+      ]
+    },
+    "pelipper": {
+      "name": "Pelipper",
+      "name_ja": "ペリッパー",
+      "teams": [
+        "team2"
+      ],
+      "raw_count": 60147,
+      "weighted_individual_count": 60147.0,
+      "published_percentages_checked": 7,
+      "moves": [
+        {
+          "id": "hurricane",
+          "name": "Hurricane",
+          "usage_percent": 95.860143,
+          "weighted_count": 57657.0,
+          "category": "Special",
+          "type": "Flying",
+          "name_ja": "ぼうふう"
+        },
+        {
+          "id": "wideguard",
+          "name": "Wide Guard",
+          "usage_percent": 90.165761,
+          "weighted_count": 54232.0,
+          "category": "Status",
+          "type": "Rock",
+          "name_ja": "ワイドガード"
+        },
+        {
+          "id": "weatherball",
+          "name": "Weather Ball",
+          "usage_percent": 83.410644,
+          "weighted_count": 50169.0,
+          "category": "Special",
+          "type": "Normal",
+          "name_ja": "ウェザーボール"
+        },
+        {
+          "id": "protect",
+          "name": "Protect",
+          "usage_percent": 54.298635,
+          "weighted_count": 32659.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "まもる"
+        },
+        {
+          "id": "tailwind",
+          "name": "Tailwind",
+          "usage_percent": 37.63945,
+          "weighted_count": 22639.0,
+          "category": "Status",
+          "type": "Flying",
+          "name_ja": "おいかぜ"
+        },
+        {
+          "id": "helpinghand",
+          "name": "Helping Hand",
+          "usage_percent": 14.25175,
+          "weighted_count": 8572.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "てだすけ"
+        },
+        {
+          "id": "uturn",
+          "name": "U-turn",
+          "usage_percent": 4.761667,
+          "weighted_count": 2864.0,
+          "category": "Physical",
+          "type": "Bug",
+          "name_ja": "とんぼがえり"
+        },
+        {
+          "id": "hydropump",
+          "name": "Hydro Pump",
+          "usage_percent": 3.612815,
+          "weighted_count": 2173.0,
+          "category": "Special",
+          "type": "Water",
+          "name_ja": "ハイドロポンプ"
+        },
+        {
+          "id": "icywind",
+          "name": "Icy Wind",
+          "usage_percent": 2.813108,
+          "weighted_count": 1692.0,
+          "category": "Special",
+          "type": "Ice",
+          "name_ja": "こごえるかぜ"
+        },
+        {
+          "id": "surf",
+          "name": "Surf",
+          "usage_percent": 2.182985,
+          "weighted_count": 1313.0,
+          "category": "Special",
+          "type": "Water",
+          "name_ja": "なみのり"
+        }
+      ]
+    },
+    "urshifurapidstrike": {
+      "name": "Urshifu-Rapid-Strike",
+      "name_ja": "ウーラオス（れんげき）",
+      "teams": [
+        "team2"
+      ],
+      "raw_count": 264734,
+      "weighted_individual_count": 264734.0,
+      "published_percentages_checked": 8,
+      "moves": [
+        {
+          "id": "surgingstrikes",
+          "name": "Surging Strikes",
+          "usage_percent": 99.822463,
+          "weighted_count": 264264.0,
+          "category": "Physical",
+          "type": "Water",
+          "name_ja": "すいりゅうれんだ"
+        },
+        {
+          "id": "closecombat",
+          "name": "Close Combat",
+          "usage_percent": 96.278529,
+          "weighted_count": 254882.0,
+          "category": "Physical",
+          "type": "Fighting",
+          "name_ja": "インファイト"
+        },
+        {
+          "id": "aquajet",
+          "name": "Aqua Jet",
+          "usage_percent": 73.848845,
+          "weighted_count": 195503.0,
+          "category": "Physical",
+          "type": "Water",
+          "name_ja": "アクアジェット"
+        },
+        {
+          "id": "uturn",
+          "name": "U-turn",
+          "usage_percent": 48.804838,
+          "weighted_count": 129203.0,
+          "category": "Physical",
+          "type": "Bug",
+          "name_ja": "とんぼがえり"
+        },
+        {
+          "id": "detect",
+          "name": "Detect",
+          "usage_percent": 34.724667,
+          "weighted_count": 91928.0,
+          "category": "Status",
+          "type": "Fighting",
+          "name_ja": "みきり"
+        },
+        {
+          "id": "protect",
+          "name": "Protect",
+          "usage_percent": 13.67297,
+          "weighted_count": 36197.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "まもる"
+        },
+        {
+          "id": "coaching",
+          "name": "Coaching",
+          "usage_percent": 7.556264,
+          "weighted_count": 20004.0,
+          "category": "Status",
+          "type": "Fighting",
+          "name_ja": "コーチング"
+        },
+        {
+          "id": "taunt",
+          "name": "Taunt",
+          "usage_percent": 7.072382,
+          "weighted_count": 18723.0,
+          "category": "Status",
+          "type": "Dark",
+          "name_ja": "ちょうはつ"
+        },
+        {
+          "id": "icespinner",
+          "name": "Ice Spinner",
+          "usage_percent": 4.556272,
+          "weighted_count": 12062.0,
+          "category": "Physical",
+          "type": "Ice",
+          "name_ja": "アイススピナー"
+        },
+        {
+          "id": "poisonjab",
+          "name": "Poison Jab",
+          "usage_percent": 2.623388,
+          "weighted_count": 6945.0,
+          "category": "Physical",
+          "type": "Poison",
+          "name_ja": "どくづき"
+        }
+      ]
+    },
+    "archaludon": {
+      "name": "Archaludon",
+      "name_ja": "ブリジュラス",
+      "teams": [
+        "team2"
+      ],
+      "raw_count": 26229,
+      "weighted_individual_count": 26229.0,
+      "published_percentages_checked": 10,
+      "moves": [
+        {
+          "id": "electroshot",
+          "name": "Electro Shot",
+          "usage_percent": 87.757825,
+          "weighted_count": 23018.0,
+          "category": "Special",
+          "type": "Electric",
+          "name_ja": "エレクトロビーム"
+        },
+        {
+          "id": "flashcannon",
+          "name": "Flash Cannon",
+          "usage_percent": 74.772199,
+          "weighted_count": 19612.0,
+          "category": "Special",
+          "type": "Steel",
+          "name_ja": "ラスターカノン"
+        },
+        {
+          "id": "bodypress",
+          "name": "Body Press",
+          "usage_percent": 73.860994,
+          "weighted_count": 19373.0,
+          "category": "Physical",
+          "type": "Fighting",
+          "name_ja": "ボディプレス"
+        },
+        {
+          "id": "dracometeor",
+          "name": "Draco Meteor",
+          "usage_percent": 55.526326,
+          "weighted_count": 14564.0,
+          "category": "Special",
+          "type": "Dragon",
+          "name_ja": "りゅうせいぐん"
+        },
+        {
+          "id": "dragonpulse",
+          "name": "Dragon Pulse",
+          "usage_percent": 24.774105,
+          "weighted_count": 6498.0,
+          "category": "Special",
+          "type": "Dragon",
+          "name_ja": "りゅうのはどう"
+        },
+        {
+          "id": "protect",
+          "name": "Protect",
+          "usage_percent": 22.444622,
+          "weighted_count": 5887.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "まもる"
+        },
+        {
+          "id": "snarl",
+          "name": "Snarl",
+          "usage_percent": 7.442144,
+          "weighted_count": 1952.0,
+          "category": "Special",
+          "type": "Dark",
+          "name_ja": "バークアウト"
+        },
+        {
+          "id": "aurasphere",
+          "name": "Aura Sphere",
+          "usage_percent": 6.237371,
+          "weighted_count": 1636.0,
+          "category": "Special",
+          "type": "Fighting",
+          "name_ja": "はどうだん"
+        },
+        {
+          "id": "darkpulse",
+          "name": "Dark Pulse",
+          "usage_percent": 6.229746,
+          "weighted_count": 1634.0,
+          "category": "Special",
+          "type": "Dark",
+          "name_ja": "あくのはどう"
+        },
+        {
+          "id": "irondefense",
+          "name": "Iron Defense",
+          "usage_percent": 4.792405,
+          "weighted_count": 1257.0,
+          "category": "Status",
+          "type": "Steel",
+          "name_ja": "てっぺき"
+        }
+      ]
+    },
+    "rillaboom": {
+      "name": "Rillaboom",
+      "name_ja": "ゴリランダー",
+      "teams": [
+        "team2"
+      ],
+      "raw_count": 205590,
+      "weighted_individual_count": 205590.0,
+      "published_percentages_checked": 6,
+      "moves": [
+        {
+          "id": "grassyglide",
+          "name": "Grassy Glide",
+          "usage_percent": 95.964784,
+          "weighted_count": 197294.0,
+          "category": "Physical",
+          "type": "Grass",
+          "name_ja": "グラススライダー"
+        },
+        {
+          "id": "fakeout",
+          "name": "Fake Out",
+          "usage_percent": 87.434214,
+          "weighted_count": 179756.0,
+          "category": "Physical",
+          "type": "Normal",
+          "name_ja": "ねこだまし"
+        },
+        {
+          "id": "woodhammer",
+          "name": "Wood Hammer",
+          "usage_percent": 86.621431,
+          "weighted_count": 178085.0,
+          "category": "Physical",
+          "type": "Grass",
+          "name_ja": "ウッドハンマー"
+        },
+        {
+          "id": "uturn",
+          "name": "U-turn",
+          "usage_percent": 78.984873,
+          "weighted_count": 162385.0,
+          "category": "Physical",
+          "type": "Bug",
+          "name_ja": "とんぼがえり"
+        },
+        {
+          "id": "highhorsepower",
+          "name": "High Horsepower",
+          "usage_percent": 24.576098,
+          "weighted_count": 50526.0,
+          "category": "Physical",
+          "type": "Ground",
+          "name_ja": "１０まんばりき"
+        },
+        {
+          "id": "knockoff",
+          "name": "Knock Off",
+          "usage_percent": 8.624447,
+          "weighted_count": 17731.0,
+          "category": "Physical",
+          "type": "Dark",
+          "name_ja": "はたきおとす"
+        },
+        {
+          "id": "protect",
+          "name": "Protect",
+          "usage_percent": 5.785787,
+          "weighted_count": 11895.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "まもる"
+        },
+        {
+          "id": "drumbeating",
+          "name": "Drum Beating",
+          "usage_percent": 2.413542,
+          "weighted_count": 4962.0,
+          "category": "Physical",
+          "type": "Grass",
+          "name_ja": "ドラムアタック"
+        },
+        {
+          "id": "drainpunch",
+          "name": "Drain Punch",
+          "usage_percent": 1.389659,
+          "weighted_count": 2857.0,
+          "category": "Physical",
+          "type": "Fighting",
+          "name_ja": "ドレインパンチ"
+        },
+        {
+          "id": "stompingtantrum",
+          "name": "Stomping Tantrum",
+          "usage_percent": 1.353179,
+          "weighted_count": 2782.0,
+          "category": "Physical",
+          "type": "Ground",
+          "name_ja": "じだんだ"
+        }
+      ]
+    },
+    "kingambit": {
+      "name": "Kingambit",
+      "name_ja": "ドドゲザン",
+      "teams": [
+        "team2"
+      ],
+      "raw_count": 16861,
+      "weighted_individual_count": 16861.0,
+      "published_percentages_checked": 10,
+      "moves": [
+        {
+          "id": "suckerpunch",
+          "name": "Sucker Punch",
+          "usage_percent": 91.495166,
+          "weighted_count": 15427.0,
+          "category": "Physical",
+          "type": "Dark",
+          "name_ja": "ふいうち"
+        },
+        {
+          "id": "kowtowcleave",
+          "name": "Kowtow Cleave",
+          "usage_percent": 83.796928,
+          "weighted_count": 14129.0,
+          "category": "Physical",
+          "type": "Dark",
+          "name_ja": "ドゲザン"
+        },
+        {
+          "id": "ironhead",
+          "name": "Iron Head",
+          "usage_percent": 80.58834,
+          "weighted_count": 13588.0,
+          "category": "Physical",
+          "type": "Steel",
+          "name_ja": "アイアンヘッド"
+        },
+        {
+          "id": "protect",
+          "name": "Protect",
+          "usage_percent": 53.04549,
+          "weighted_count": 8944.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "まもる"
+        },
+        {
+          "id": "swordsdance",
+          "name": "Swords Dance",
+          "usage_percent": 28.10035,
+          "weighted_count": 4738.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "つるぎのまい"
+        },
+        {
+          "id": "lowkick",
+          "name": "Low Kick",
+          "usage_percent": 9.38853,
+          "weighted_count": 1583.0,
+          "category": "Physical",
+          "type": "Fighting",
+          "name_ja": "けたぐり"
+        },
+        {
+          "id": "terablast",
+          "name": "Tera Blast",
+          "usage_percent": 9.192812,
+          "weighted_count": 1550.0,
+          "category": "Special",
+          "type": "Normal",
+          "name_ja": "テラバースト"
+        },
+        {
+          "id": "brickbreak",
+          "name": "Brick Break",
+          "usage_percent": 9.080126,
+          "weighted_count": 1531.0,
+          "category": "Physical",
+          "type": "Fighting",
+          "name_ja": "かわらわり"
+        },
+        {
+          "id": "poisonjab",
+          "name": "Poison Jab",
+          "usage_percent": 4.323587,
+          "weighted_count": 729.0,
+          "category": "Physical",
+          "type": "Poison",
+          "name_ja": "どくづき"
+        },
+        {
+          "id": "taunt",
+          "name": "Taunt",
+          "usage_percent": 3.736433,
+          "weighted_count": 630.0,
+          "category": "Status",
+          "type": "Dark",
+          "name_ja": "ちょうはつ"
+        }
+      ]
+    },
+    "maushold": {
+      "name": "Maushold",
+      "name_ja": "イッカネズミ",
+      "teams": [
+        "team2"
+      ],
+      "raw_count": 11648,
+      "weighted_individual_count": 11648.0,
+      "published_percentages_checked": 10,
+      "moves": [
+        {
+          "id": "followme",
+          "name": "Follow Me",
+          "usage_percent": 85.053228,
+          "weighted_count": 9907.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "このゆびとまれ"
+        },
+        {
+          "id": "protect",
+          "name": "Protect",
+          "usage_percent": 64.071085,
+          "weighted_count": 7463.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "まもる"
+        },
+        {
+          "id": "helpinghand",
+          "name": "Helping Hand",
+          "usage_percent": 55.254121,
+          "weighted_count": 6436.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "てだすけ"
+        },
+        {
+          "id": "feint",
+          "name": "Feint",
+          "usage_percent": 40.813874,
+          "weighted_count": 4754.0,
+          "category": "Physical",
+          "type": "Normal",
+          "name_ja": "フェイント"
+        },
+        {
+          "id": "populationbomb",
+          "name": "Population Bomb",
+          "usage_percent": 37.405563,
+          "weighted_count": 4357.0,
+          "category": "Physical",
+          "type": "Normal",
+          "name_ja": "ネズミざん"
+        },
+        {
+          "id": "superfang",
+          "name": "Super Fang",
+          "usage_percent": 24.064217,
+          "weighted_count": 2803.0,
+          "category": "Physical",
+          "type": "Normal",
+          "name_ja": "いかりのまえば"
+        },
+        {
+          "id": "taunt",
+          "name": "Taunt",
+          "usage_percent": 18.646978,
+          "weighted_count": 2172.0,
+          "category": "Status",
+          "type": "Dark",
+          "name_ja": "ちょうはつ"
+        },
+        {
+          "id": "encore",
+          "name": "Encore",
+          "usage_percent": 17.024382,
+          "weighted_count": 1983.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "アンコール"
+        },
+        {
+          "id": "beatup",
+          "name": "Beat Up",
+          "usage_percent": 12.560096,
+          "weighted_count": 1463.0,
+          "category": "Physical",
+          "type": "Dark",
+          "name_ja": "ふくろだたき"
+        },
+        {
+          "id": "tidyup",
+          "name": "Tidy Up",
+          "usage_percent": 9.821429,
+          "weighted_count": 1144.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "おかたづけ"
+        }
+      ]
+    },
+    "torkoal": {
+      "name": "Torkoal",
+      "name_ja": "コータス",
+      "teams": [
+        "team3"
+      ],
+      "raw_count": 30768,
+      "weighted_individual_count": 30768.0,
+      "published_percentages_checked": 10,
+      "moves": [
+        {
+          "id": "eruption",
+          "name": "Eruption",
+          "usage_percent": 87.779511,
+          "weighted_count": 27008.0,
+          "category": "Special",
+          "type": "Fire",
+          "name_ja": "ふんか"
+        },
+        {
+          "id": "protect",
+          "name": "Protect",
+          "usage_percent": 57.712559,
+          "weighted_count": 17757.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "まもる"
+        },
+        {
+          "id": "earthpower",
+          "name": "Earth Power",
+          "usage_percent": 52.01183,
+          "weighted_count": 16003.0,
+          "category": "Special",
+          "type": "Ground",
+          "name_ja": "だいちのちから"
+        },
+        {
+          "id": "heatwave",
+          "name": "Heat Wave",
+          "usage_percent": 42.726209,
+          "weighted_count": 13146.0,
+          "category": "Special",
+          "type": "Fire",
+          "name_ja": "ねっぷう"
+        },
+        {
+          "id": "solarbeam",
+          "name": "Solar Beam",
+          "usage_percent": 31.432007,
+          "weighted_count": 9671.0,
+          "category": "Special",
+          "type": "Grass",
+          "name_ja": "ソーラービーム"
+        },
+        {
+          "id": "weatherball",
+          "name": "Weather Ball",
+          "usage_percent": 22.867915,
+          "weighted_count": 7036.0,
+          "category": "Special",
+          "type": "Normal",
+          "name_ja": "ウェザーボール"
+        },
+        {
+          "id": "flamethrower",
+          "name": "Flamethrower",
+          "usage_percent": 19.23752,
+          "weighted_count": 5919.0,
+          "category": "Special",
+          "type": "Fire",
+          "name_ja": "かえんほうしゃ"
+        },
+        {
+          "id": "helpinghand",
+          "name": "Helping Hand",
+          "usage_percent": 13.23778,
+          "weighted_count": 4073.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "てだすけ"
+        },
+        {
+          "id": "clearsmog",
+          "name": "Clear Smog",
+          "usage_percent": 13.016771,
+          "weighted_count": 4005.0,
+          "category": "Special",
+          "type": "Poison",
+          "name_ja": "クリアスモッグ"
+        },
+        {
+          "id": "overheat",
+          "name": "Overheat",
+          "usage_percent": 11.716719,
+          "weighted_count": 3605.0,
+          "category": "Special",
+          "type": "Fire",
+          "name_ja": "オーバーヒート"
+        }
+      ]
+    },
+    "lilliganthisui": {
+      "name": "Lilligant-Hisui",
+      "name_ja": "ドレディア（ヒスイ）",
+      "teams": [
+        "team3"
+      ],
+      "raw_count": 7184,
+      "weighted_individual_count": 7184.0,
+      "published_percentages_checked": 10,
+      "moves": [
+        {
+          "id": "closecombat",
+          "name": "Close Combat",
+          "usage_percent": 72.828508,
+          "weighted_count": 5232.0,
+          "category": "Physical",
+          "type": "Fighting",
+          "name_ja": "インファイト"
+        },
+        {
+          "id": "sleeppowder",
+          "name": "Sleep Powder",
+          "usage_percent": 65.548441,
+          "weighted_count": 4709.0,
+          "category": "Status",
+          "type": "Grass",
+          "name_ja": "ねむりごな"
+        },
+        {
+          "id": "afteryou",
+          "name": "After You",
+          "usage_percent": 64.017261,
+          "weighted_count": 4599.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "おさきにどうぞ"
+        },
+        {
+          "id": "solarblade",
+          "name": "Solar Blade",
+          "usage_percent": 63.25167,
+          "weighted_count": 4544.0,
+          "category": "Physical",
+          "type": "Grass",
+          "name_ja": "ソーラーブレード"
+        },
+        {
+          "id": "protect",
+          "name": "Protect",
+          "usage_percent": 24.471047,
+          "weighted_count": 1758.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "まもる"
+        },
+        {
+          "id": "leafblade",
+          "name": "Leaf Blade",
+          "usage_percent": 18.77784,
+          "weighted_count": 1349.0,
+          "category": "Physical",
+          "type": "Grass",
+          "name_ja": "リーフブレード"
+        },
+        {
+          "id": "coaching",
+          "name": "Coaching",
+          "usage_percent": 12.52784,
+          "weighted_count": 900.0,
+          "category": "Status",
+          "type": "Fighting",
+          "name_ja": "コーチング"
+        },
+        {
+          "id": "encore",
+          "name": "Encore",
+          "usage_percent": 11.69265,
+          "weighted_count": 840.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "アンコール"
+        },
+        {
+          "id": "axekick",
+          "name": "Axe Kick",
+          "usage_percent": 11.414254,
+          "weighted_count": 820.0,
+          "category": "Physical",
+          "type": "Fighting",
+          "name_ja": "かかとおとし"
+        },
+        {
+          "id": "icespinner",
+          "name": "Ice Spinner",
+          "usage_percent": 10.773942,
+          "weighted_count": 774.0,
+          "category": "Physical",
+          "type": "Ice",
+          "name_ja": "アイススピナー"
+        }
+      ]
+    },
+    "walkingwake": {
+      "name": "Walking Wake",
+      "name_ja": "ウネルミナモ",
+      "teams": [
+        "team3"
+      ],
+      "raw_count": 18289,
+      "weighted_individual_count": 18289.0,
+      "published_percentages_checked": 10,
+      "moves": [
+        {
+          "id": "hydrosteam",
+          "name": "Hydro Steam",
+          "usage_percent": 95.49456,
+          "weighted_count": 17465.0,
+          "category": "Special",
+          "type": "Water",
+          "name_ja": "ハイドロスチーム"
+        },
+        {
+          "id": "dracometeor",
+          "name": "Draco Meteor",
+          "usage_percent": 75.810597,
+          "weighted_count": 13865.0,
+          "category": "Special",
+          "type": "Dragon",
+          "name_ja": "りゅうせいぐん"
+        },
+        {
+          "id": "flamethrower",
+          "name": "Flamethrower",
+          "usage_percent": 73.22981,
+          "weighted_count": 13393.0,
+          "category": "Special",
+          "type": "Fire",
+          "name_ja": "かえんほうしゃ"
+        },
+        {
+          "id": "protect",
+          "name": "Protect",
+          "usage_percent": 60.878123,
+          "weighted_count": 11134.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "まもる"
+        },
+        {
+          "id": "dragonpulse",
+          "name": "Dragon Pulse",
+          "usage_percent": 24.758051,
+          "weighted_count": 4528.0,
+          "category": "Special",
+          "type": "Dragon",
+          "name_ja": "りゅうのはどう"
+        },
+        {
+          "id": "weatherball",
+          "name": "Weather Ball",
+          "usage_percent": 12.728963,
+          "weighted_count": 2328.0,
+          "category": "Special",
+          "type": "Normal",
+          "name_ja": "ウェザーボール"
+        },
+        {
+          "id": "snarl",
+          "name": "Snarl",
+          "usage_percent": 12.379026,
+          "weighted_count": 2264.0,
+          "category": "Special",
+          "type": "Dark",
+          "name_ja": "バークアウト"
+        },
+        {
+          "id": "terablast",
+          "name": "Tera Blast",
+          "usage_percent": 9.196785,
+          "weighted_count": 1682.0,
+          "category": "Special",
+          "type": "Normal",
+          "name_ja": "テラバースト"
+        },
+        {
+          "id": "aquajet",
+          "name": "Aqua Jet",
+          "usage_percent": 6.320739,
+          "weighted_count": 1156.0,
+          "category": "Physical",
+          "type": "Water",
+          "name_ja": "アクアジェット"
+        },
+        {
+          "id": "hurricane",
+          "name": "Hurricane",
+          "usage_percent": 6.222319,
+          "weighted_count": 1138.0,
+          "category": "Special",
+          "type": "Flying",
+          "name_ja": "ぼうふう"
+        }
+      ]
+    },
+    "indeedeef": {
+      "name": "Indeedee-F",
+      "name_ja": "イエッサン♀",
+      "teams": [
+        "team3"
+      ],
+      "raw_count": 77892,
+      "weighted_individual_count": 77892.0,
+      "published_percentages_checked": 10,
+      "moves": [
+        {
+          "id": "followme",
+          "name": "Follow Me",
+          "usage_percent": 97.458019,
+          "weighted_count": 75912.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "このゆびとまれ"
+        },
+        {
+          "id": "helpinghand",
+          "name": "Helping Hand",
+          "usage_percent": 79.331639,
+          "weighted_count": 61793.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "てだすけ"
+        },
+        {
+          "id": "trickroom",
+          "name": "Trick Room",
+          "usage_percent": 79.175012,
+          "weighted_count": 61671.0,
+          "category": "Status",
+          "type": "Psychic",
+          "name_ja": "トリックルーム"
+        },
+        {
+          "id": "dazzlinggleam",
+          "name": "Dazzling Gleam",
+          "usage_percent": 39.355775,
+          "weighted_count": 30655.0,
+          "category": "Special",
+          "type": "Fairy",
+          "name_ja": "マジカルシャイン"
+        },
+        {
+          "id": "psychic",
+          "name": "Psychic",
+          "usage_percent": 24.641812,
+          "weighted_count": 19194.0,
+          "category": "Special",
+          "type": "Psychic",
+          "name_ja": "サイコキネシス"
+        },
+        {
+          "id": "protect",
+          "name": "Protect",
+          "usage_percent": 19.889077,
+          "weighted_count": 15492.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "まもる"
+        },
+        {
+          "id": "healpulse",
+          "name": "Heal Pulse",
+          "usage_percent": 14.697273,
+          "weighted_count": 11448.0,
+          "category": "Status",
+          "type": "Psychic",
+          "name_ja": "いやしのはどう"
+        },
+        {
+          "id": "imprison",
+          "name": "Imprison",
+          "usage_percent": 10.722539,
+          "weighted_count": 8352.0,
+          "category": "Status",
+          "type": "Psychic",
+          "name_ja": "ふういん"
+        },
+        {
+          "id": "alluringvoice",
+          "name": "Alluring Voice",
+          "usage_percent": 4.900375,
+          "weighted_count": 3817.0,
+          "category": "Special",
+          "type": "Fairy",
+          "name_ja": "みわくのボイス"
+        },
+        {
+          "id": "fakeout",
+          "name": "Fake Out",
+          "usage_percent": 4.484414,
+          "weighted_count": 3493.0,
+          "category": "Physical",
+          "type": "Normal",
+          "name_ja": "ねこだまし"
+        }
+      ]
+    },
+    "armarouge": {
+      "name": "Armarouge",
+      "name_ja": "グレンアルマ",
+      "teams": [
+        "team3"
+      ],
+      "raw_count": 10495,
+      "weighted_individual_count": 10495.0,
+      "published_percentages_checked": 10,
+      "moves": [
+        {
+          "id": "expandingforce",
+          "name": "Expanding Force",
+          "usage_percent": 72.606003,
+          "weighted_count": 7620.0,
+          "category": "Special",
+          "type": "Psychic",
+          "name_ja": "ワイドフォース"
+        },
+        {
+          "id": "armorcannon",
+          "name": "Armor Cannon",
+          "usage_percent": 61.867556,
+          "weighted_count": 6493.0,
+          "category": "Special",
+          "type": "Fire",
+          "name_ja": "アーマーキャノン"
+        },
+        {
+          "id": "protect",
+          "name": "Protect",
+          "usage_percent": 39.485469,
+          "weighted_count": 4144.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "まもる"
+        },
+        {
+          "id": "heatwave",
+          "name": "Heat Wave",
+          "usage_percent": 33.377799,
+          "weighted_count": 3503.0,
+          "category": "Special",
+          "type": "Fire",
+          "name_ja": "ねっぷう"
+        },
+        {
+          "id": "wideguard",
+          "name": "Wide Guard",
+          "usage_percent": 33.206289,
+          "weighted_count": 3485.0,
+          "category": "Status",
+          "type": "Rock",
+          "name_ja": "ワイドガード"
+        },
+        {
+          "id": "trickroom",
+          "name": "Trick Room",
+          "usage_percent": 31.948547,
+          "weighted_count": 3353.0,
+          "category": "Status",
+          "type": "Psychic",
+          "name_ja": "トリックルーム"
+        },
+        {
+          "id": "aurasphere",
+          "name": "Aura Sphere",
+          "usage_percent": 18.122916,
+          "weighted_count": 1902.0,
+          "category": "Special",
+          "type": "Fighting",
+          "name_ja": "はどうだん"
+        },
+        {
+          "id": "storedpower",
+          "name": "Stored Power",
+          "usage_percent": 14.101953,
+          "weighted_count": 1480.0,
+          "category": "Special",
+          "type": "Psychic",
+          "name_ja": "アシストパワー"
+        },
+        {
+          "id": "energyball",
+          "name": "Energy Ball",
+          "usage_percent": 11.319676,
+          "weighted_count": 1188.0,
+          "category": "Special",
+          "type": "Grass",
+          "name_ja": "エナジーボール"
+        },
+        {
+          "id": "endure",
+          "name": "Endure",
+          "usage_percent": 9.385422,
+          "weighted_count": 985.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "こらえる"
+        }
+      ]
+    },
+    "salamence": {
+      "name": "Salamence",
+      "name_ja": "ボーマンダ",
+      "teams": [
+        "team3"
+      ],
+      "raw_count": 2438,
+      "weighted_individual_count": 2438.0,
+      "published_percentages_checked": 10,
+      "moves": [
+        {
+          "id": "dualwingbeat",
+          "name": "Dual Wingbeat",
+          "usage_percent": 48.400328,
+          "weighted_count": 1180.0,
+          "category": "Physical",
+          "type": "Flying",
+          "name_ja": "ダブルウイング"
+        },
+        {
+          "id": "protect",
+          "name": "Protect",
+          "usage_percent": 39.089418,
+          "weighted_count": 953.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "まもる"
+        },
+        {
+          "id": "tailwind",
+          "name": "Tailwind",
+          "usage_percent": 39.0484,
+          "weighted_count": 952.0,
+          "category": "Status",
+          "type": "Flying",
+          "name_ja": "おいかぜ"
+        },
+        {
+          "id": "dragondance",
+          "name": "Dragon Dance",
+          "usage_percent": 38.515176,
+          "weighted_count": 939.0,
+          "category": "Status",
+          "type": "Dragon",
+          "name_ja": "りゅうのまい"
+        },
+        {
+          "id": "dracometeor",
+          "name": "Draco Meteor",
+          "usage_percent": 29.491386,
+          "weighted_count": 719.0,
+          "category": "Special",
+          "type": "Dragon",
+          "name_ja": "りゅうせいぐん"
+        },
+        {
+          "id": "dragonclaw",
+          "name": "Dragon Claw",
+          "usage_percent": 28.917145,
+          "weighted_count": 705.0,
+          "category": "Physical",
+          "type": "Dragon",
+          "name_ja": "ドラゴンクロー"
+        },
+        {
+          "id": "earthquake",
+          "name": "Earthquake",
+          "usage_percent": 24.159147,
+          "weighted_count": 589.0,
+          "category": "Physical",
+          "type": "Ground",
+          "name_ja": "じしん"
+        },
+        {
+          "id": "outrage",
+          "name": "Outrage",
+          "usage_percent": 17.227235,
+          "weighted_count": 420.0,
+          "category": "Physical",
+          "type": "Dragon",
+          "name_ja": "げきりん"
+        },
+        {
+          "id": "hurricane",
+          "name": "Hurricane",
+          "usage_percent": 13.822806,
+          "weighted_count": 337.0,
+          "category": "Special",
+          "type": "Flying",
+          "name_ja": "ぼうふう"
+        },
+        {
+          "id": "helpinghand",
+          "name": "Helping Hand",
+          "usage_percent": 10.418376,
+          "weighted_count": 254.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "てだすけ"
+        }
+      ]
+    },
+    "tornadus": {
+      "name": "Tornadus",
+      "name_ja": "トルネロス",
+      "teams": [
+        "team4"
+      ],
+      "raw_count": 153914,
+      "weighted_individual_count": 153914.0,
+      "published_percentages_checked": 10,
+      "moves": [
+        {
+          "id": "tailwind",
+          "name": "Tailwind",
+          "usage_percent": 98.783736,
+          "weighted_count": 152042.0,
+          "category": "Status",
+          "type": "Flying",
+          "name_ja": "おいかぜ"
+        },
+        {
+          "id": "bleakwindstorm",
+          "name": "Bleakwind Storm",
+          "usage_percent": 95.564406,
+          "weighted_count": 147087.0,
+          "category": "Special",
+          "type": "Flying",
+          "name_ja": "こがらしあらし"
+        },
+        {
+          "id": "raindance",
+          "name": "Rain Dance",
+          "usage_percent": 56.459451,
+          "weighted_count": 86899.0,
+          "category": "Status",
+          "type": "Water",
+          "name_ja": "雨"
+        },
+        {
+          "id": "protect",
+          "name": "Protect",
+          "usage_percent": 52.291539,
+          "weighted_count": 80484.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "まもる"
+        },
+        {
+          "id": "taunt",
+          "name": "Taunt",
+          "usage_percent": 48.870148,
+          "weighted_count": 75218.0,
+          "category": "Status",
+          "type": "Dark",
+          "name_ja": "ちょうはつ"
+        },
+        {
+          "id": "sunnyday",
+          "name": "Sunny Day",
+          "usage_percent": 13.1528,
+          "weighted_count": 20244.0,
+          "category": "Status",
+          "type": "Fire",
+          "name_ja": "晴れ"
+        },
+        {
+          "id": "icywind",
+          "name": "Icy Wind",
+          "usage_percent": 7.98108,
+          "weighted_count": 12284.0,
+          "category": "Special",
+          "type": "Ice",
+          "name_ja": "こごえるかぜ"
+        },
+        {
+          "id": "scaryface",
+          "name": "Scary Face",
+          "usage_percent": 3.350572,
+          "weighted_count": 5157.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "こわいかお"
+        },
+        {
+          "id": "snowscape",
+          "name": "Snowscape",
+          "usage_percent": 3.112777,
+          "weighted_count": 4791.0,
+          "category": "Status",
+          "type": "Ice",
+          "name_ja": "ゆきげしき"
+        },
+        {
+          "id": "uturn",
+          "name": "U-turn",
+          "usage_percent": 2.863287,
+          "weighted_count": 4407.0,
+          "category": "Physical",
+          "type": "Bug",
+          "name_ja": "とんぼがえり"
+        }
+      ]
+    },
+    "chiyu": {
+      "name": "Chi-Yu",
+      "name_ja": "イーユイ",
+      "teams": [
+        "team4"
+      ],
+      "raw_count": 67987,
+      "weighted_individual_count": 67987.0,
+      "published_percentages_checked": 10,
+      "moves": [
+        {
+          "id": "heatwave",
+          "name": "Heat Wave",
+          "usage_percent": 92.663303,
+          "weighted_count": 62999.0,
+          "category": "Special",
+          "type": "Fire",
+          "name_ja": "ねっぷう"
+        },
+        {
+          "id": "darkpulse",
+          "name": "Dark Pulse",
+          "usage_percent": 87.556445,
+          "weighted_count": 59527.0,
+          "category": "Special",
+          "type": "Dark",
+          "name_ja": "あくのはどう"
+        },
+        {
+          "id": "overheat",
+          "name": "Overheat",
+          "usage_percent": 63.962228,
+          "weighted_count": 43486.0,
+          "category": "Special",
+          "type": "Fire",
+          "name_ja": "オーバーヒート"
+        },
+        {
+          "id": "snarl",
+          "name": "Snarl",
+          "usage_percent": 49.903658,
+          "weighted_count": 33928.0,
+          "category": "Special",
+          "type": "Dark",
+          "name_ja": "バークアウト"
+        },
+        {
+          "id": "protect",
+          "name": "Protect",
+          "usage_percent": 31.545737,
+          "weighted_count": 21447.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "まもる"
+        },
+        {
+          "id": "terablast",
+          "name": "Tera Blast",
+          "usage_percent": 23.138247,
+          "weighted_count": 15731.0,
+          "category": "Special",
+          "type": "Normal",
+          "name_ja": "テラバースト"
+        },
+        {
+          "id": "psychic",
+          "name": "Psychic",
+          "usage_percent": 11.613985,
+          "weighted_count": 7896.0,
+          "category": "Special",
+          "type": "Psychic",
+          "name_ja": "サイコキネシス"
+        },
+        {
+          "id": "flamethrower",
+          "name": "Flamethrower",
+          "usage_percent": 11.612514,
+          "weighted_count": 7895.0,
+          "category": "Special",
+          "type": "Fire",
+          "name_ja": "かえんほうしゃ"
+        },
+        {
+          "id": "willowisp",
+          "name": "Will-O-Wisp",
+          "usage_percent": 5.431921,
+          "weighted_count": 3693.0,
+          "category": "Status",
+          "type": "Fire",
+          "name_ja": "おにび"
+        },
+        {
+          "id": "nastyplot",
+          "name": "Nasty Plot",
+          "usage_percent": 4.892112,
+          "weighted_count": 3326.0,
+          "category": "Status",
+          "type": "Dark",
+          "name_ja": "わるだくみ"
+        }
+      ]
+    },
+    "gholdengo": {
+      "name": "Gholdengo",
+      "name_ja": "サーフゴー",
+      "teams": [
+        "team4"
+      ],
+      "raw_count": 24850,
+      "weighted_individual_count": 24850.0,
+      "published_percentages_checked": 9,
+      "moves": [
+        {
+          "id": "makeitrain",
+          "name": "Make It Rain",
+          "usage_percent": 99.17505,
+          "weighted_count": 24645.0,
+          "category": "Special",
+          "type": "Steel",
+          "name_ja": "ゴールドラッシュ"
+        },
+        {
+          "id": "shadowball",
+          "name": "Shadow Ball",
+          "usage_percent": 93.110664,
+          "weighted_count": 23138.0,
+          "category": "Special",
+          "type": "Ghost",
+          "name_ja": "シャドーボール"
+        },
+        {
+          "id": "nastyplot",
+          "name": "Nasty Plot",
+          "usage_percent": 67.847082,
+          "weighted_count": 16860.0,
+          "category": "Status",
+          "type": "Dark",
+          "name_ja": "わるだくみ"
+        },
+        {
+          "id": "protect",
+          "name": "Protect",
+          "usage_percent": 67.05835,
+          "weighted_count": 16664.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "まもる"
+        },
+        {
+          "id": "dazzlinggleam",
+          "name": "Dazzling Gleam",
+          "usage_percent": 15.605634,
+          "weighted_count": 3878.0,
+          "category": "Special",
+          "type": "Fairy",
+          "name_ja": "マジカルシャイン"
+        },
+        {
+          "id": "thunderbolt",
+          "name": "Thunderbolt",
+          "usage_percent": 14.655936,
+          "weighted_count": 3642.0,
+          "category": "Special",
+          "type": "Electric",
+          "name_ja": "１０まんボルト"
+        },
+        {
+          "id": "trick",
+          "name": "Trick",
+          "usage_percent": 14.466801,
+          "weighted_count": 3595.0,
+          "category": "Status",
+          "type": "Psychic",
+          "name_ja": "トリック"
+        },
+        {
+          "id": "powergem",
+          "name": "Power Gem",
+          "usage_percent": 7.158954,
+          "weighted_count": 1779.0,
+          "category": "Special",
+          "type": "Rock",
+          "name_ja": "パワージェム"
+        },
+        {
+          "id": "recover",
+          "name": "Recover",
+          "usage_percent": 3.376258,
+          "weighted_count": 839.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "じこさいせい"
+        },
+        {
+          "id": "focusblast",
+          "name": "Focus Blast",
+          "usage_percent": 2.780684,
+          "weighted_count": 691.0,
+          "category": "Special",
+          "type": "Fighting",
+          "name_ja": "きあいだま"
+        }
+      ]
+    },
+    "incineroar": {
+      "name": "Incineroar",
+      "name_ja": "ガオガエン",
+      "teams": [
+        "team4"
+      ],
+      "raw_count": 293808,
+      "weighted_individual_count": 293808.0,
+      "published_percentages_checked": 7,
+      "moves": [
+        {
+          "id": "fakeout",
+          "name": "Fake Out",
+          "usage_percent": 98.17602,
+          "weighted_count": 288449.0,
+          "category": "Physical",
+          "type": "Normal",
+          "name_ja": "ねこだまし"
+        },
+        {
+          "id": "knockoff",
+          "name": "Knock Off",
+          "usage_percent": 87.506467,
+          "weighted_count": 257101.0,
+          "category": "Physical",
+          "type": "Dark",
+          "name_ja": "はたきおとす"
+        },
+        {
+          "id": "partingshot",
+          "name": "Parting Shot",
+          "usage_percent": 82.816669,
+          "weighted_count": 243322.0,
+          "category": "Status",
+          "type": "Dark",
+          "name_ja": "すてゼリフ"
+        },
+        {
+          "id": "flareblitz",
+          "name": "Flare Blitz",
+          "usage_percent": 55.323204,
+          "weighted_count": 162544.0,
+          "category": "Physical",
+          "type": "Fire",
+          "name_ja": "フレアドライブ"
+        },
+        {
+          "id": "willowisp",
+          "name": "Will-O-Wisp",
+          "usage_percent": 35.780169,
+          "weighted_count": 105125.0,
+          "category": "Status",
+          "type": "Fire",
+          "name_ja": "おにび"
+        },
+        {
+          "id": "uturn",
+          "name": "U-turn",
+          "usage_percent": 12.700471,
+          "weighted_count": 37315.0,
+          "category": "Physical",
+          "type": "Bug",
+          "name_ja": "とんぼがえり"
+        },
+        {
+          "id": "taunt",
+          "name": "Taunt",
+          "usage_percent": 7.756766,
+          "weighted_count": 22790.0,
+          "category": "Status",
+          "type": "Dark",
+          "name_ja": "ちょうはつ"
+        },
+        {
+          "id": "protect",
+          "name": "Protect",
+          "usage_percent": 5.259898,
+          "weighted_count": 15454.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "まもる"
+        },
+        {
+          "id": "helpinghand",
+          "name": "Helping Hand",
+          "usage_percent": 3.641494,
+          "weighted_count": 10699.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "てだすけ"
+        },
+        {
+          "id": "darkestlariat",
+          "name": "Darkest Lariat",
+          "usage_percent": 3.176905,
+          "weighted_count": 9334.0,
+          "category": "Physical",
+          "type": "Dark",
+          "name_ja": "ＤＤラリアット"
+        }
+      ]
+    },
+    "gastrodon": {
+      "name": "Gastrodon",
+      "name_ja": "トリトドン",
+      "teams": [
+        "team4"
+      ],
+      "raw_count": 10087,
+      "weighted_individual_count": 10087.0,
+      "published_percentages_checked": 10,
+      "moves": [
+        {
+          "id": "earthpower",
+          "name": "Earth Power",
+          "usage_percent": 80.450084,
+          "weighted_count": 8115.0,
+          "category": "Special",
+          "type": "Ground",
+          "name_ja": "だいちのちから"
+        },
+        {
+          "id": "protect",
+          "name": "Protect",
+          "usage_percent": 61.980767,
+          "weighted_count": 6252.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "まもる"
+        },
+        {
+          "id": "yawn",
+          "name": "Yawn",
+          "usage_percent": 44.017052,
+          "weighted_count": 4440.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "あくび"
+        },
+        {
+          "id": "icebeam",
+          "name": "Ice Beam",
+          "usage_percent": 37.454149,
+          "weighted_count": 3778.0,
+          "category": "Special",
+          "type": "Ice",
+          "name_ja": "れいとうビーム"
+        },
+        {
+          "id": "recover",
+          "name": "Recover",
+          "usage_percent": 35.005453,
+          "weighted_count": 3531.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "じこさいせい"
+        },
+        {
+          "id": "muddywater",
+          "name": "Muddy Water",
+          "usage_percent": 31.515812,
+          "weighted_count": 3179.0,
+          "category": "Special",
+          "type": "Water",
+          "name_ja": "だくりゅう"
+        },
+        {
+          "id": "icywind",
+          "name": "Icy Wind",
+          "usage_percent": 26.152473,
+          "weighted_count": 2638.0,
+          "category": "Special",
+          "type": "Ice",
+          "name_ja": "こごえるかぜ"
+        },
+        {
+          "id": "clearsmog",
+          "name": "Clear Smog",
+          "usage_percent": 13.343908,
+          "weighted_count": 1346.0,
+          "category": "Special",
+          "type": "Poison",
+          "name_ja": "クリアスモッグ"
+        },
+        {
+          "id": "sludgebomb",
+          "name": "Sludge Bomb",
+          "usage_percent": 9.35858,
+          "weighted_count": 944.0,
+          "category": "Special",
+          "type": "Poison",
+          "name_ja": "ヘドロばくだん"
+        },
+        {
+          "id": "surf",
+          "name": "Surf",
+          "usage_percent": 8.317637,
+          "weighted_count": 839.0,
+          "category": "Special",
+          "type": "Water",
+          "name_ja": "なみのり"
+        }
+      ]
+    },
+    "baxcalibur": {
+      "name": "Baxcalibur",
+      "name_ja": "セグレイブ",
+      "teams": [
+        "team4"
+      ],
+      "raw_count": 3558,
+      "weighted_individual_count": 3558.0,
+      "published_percentages_checked": 10,
+      "moves": [
+        {
+          "id": "protect",
+          "name": "Protect",
+          "usage_percent": 60.680157,
+          "weighted_count": 2159.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "まもる"
+        },
+        {
+          "id": "iciclespear",
+          "name": "Icicle Spear",
+          "usage_percent": 55.452501,
+          "weighted_count": 1973.0,
+          "category": "Physical",
+          "type": "Ice",
+          "name_ja": "つららばり"
+        },
+        {
+          "id": "glaiverush",
+          "name": "Glaive Rush",
+          "usage_percent": 51.320967,
+          "weighted_count": 1826.0,
+          "category": "Physical",
+          "type": "Dragon",
+          "name_ja": "きょけんとつげき"
+        },
+        {
+          "id": "scaleshot",
+          "name": "Scale Shot",
+          "usage_percent": 37.071388,
+          "weighted_count": 1319.0,
+          "category": "Physical",
+          "type": "Dragon",
+          "name_ja": "スケイルショット"
+        },
+        {
+          "id": "swordsdance",
+          "name": "Swords Dance",
+          "usage_percent": 32.57448,
+          "weighted_count": 1159.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "つるぎのまい"
+        },
+        {
+          "id": "dragondance",
+          "name": "Dragon Dance",
+          "usage_percent": 29.145587,
+          "weighted_count": 1037.0,
+          "category": "Status",
+          "type": "Dragon",
+          "name_ja": "りゅうのまい"
+        },
+        {
+          "id": "iceshard",
+          "name": "Ice Shard",
+          "usage_percent": 28.499157,
+          "weighted_count": 1014.0,
+          "category": "Physical",
+          "type": "Ice",
+          "name_ja": "こおりのつぶて"
+        },
+        {
+          "id": "iciclecrash",
+          "name": "Icicle Crash",
+          "usage_percent": 19.027544,
+          "weighted_count": 677.0,
+          "category": "Physical",
+          "type": "Ice",
+          "name_ja": "つららおとし"
+        },
+        {
+          "id": "earthquake",
+          "name": "Earthquake",
+          "usage_percent": 14.333895,
+          "weighted_count": 510.0,
+          "category": "Physical",
+          "type": "Ground",
+          "name_ja": "じしん"
+        },
+        {
+          "id": "highhorsepower",
+          "name": "High Horsepower",
+          "usage_percent": 11.101743,
+          "weighted_count": 395.0,
+          "category": "Physical",
+          "type": "Ground",
+          "name_ja": "１０まんばりき"
+        }
+      ]
+    },
+    "porygon2": {
+      "name": "Porygon2",
+      "name_ja": "ポリゴン２",
+      "teams": [
+        "team5"
+      ],
+      "raw_count": 5335,
+      "weighted_individual_count": 5335.0,
+      "published_percentages_checked": 10,
+      "moves": [
+        {
+          "id": "trickroom",
+          "name": "Trick Room",
+          "usage_percent": 83.786317,
+          "weighted_count": 4470.0,
+          "category": "Status",
+          "type": "Psychic",
+          "name_ja": "トリックルーム"
+        },
+        {
+          "id": "recover",
+          "name": "Recover",
+          "usage_percent": 79.306467,
+          "weighted_count": 4231.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "じこさいせい"
+        },
+        {
+          "id": "icebeam",
+          "name": "Ice Beam",
+          "usage_percent": 53.21462,
+          "weighted_count": 2839.0,
+          "category": "Special",
+          "type": "Ice",
+          "name_ja": "れいとうビーム"
+        },
+        {
+          "id": "terablast",
+          "name": "Tera Blast",
+          "usage_percent": 51.096532,
+          "weighted_count": 2726.0,
+          "category": "Special",
+          "type": "Normal",
+          "name_ja": "テラバースト"
+        },
+        {
+          "id": "triattack",
+          "name": "Tri Attack",
+          "usage_percent": 33.345829,
+          "weighted_count": 1779.0,
+          "category": "Special",
+          "type": "Normal",
+          "name_ja": "トライアタック"
+        },
+        {
+          "id": "protect",
+          "name": "Protect",
+          "usage_percent": 22.30553,
+          "weighted_count": 1190.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "まもる"
+        },
+        {
+          "id": "eerieimpulse",
+          "name": "Eerie Impulse",
+          "usage_percent": 12.877226,
+          "weighted_count": 687.0,
+          "category": "Status",
+          "type": "Electric",
+          "name_ja": "かいでんぱ"
+        },
+        {
+          "id": "shadowball",
+          "name": "Shadow Ball",
+          "usage_percent": 10.927835,
+          "weighted_count": 583.0,
+          "category": "Special",
+          "type": "Ghost",
+          "name_ja": "シャドーボール"
+        },
+        {
+          "id": "thunderbolt",
+          "name": "Thunderbolt",
+          "usage_percent": 8.940956,
+          "weighted_count": 477.0,
+          "category": "Special",
+          "type": "Electric",
+          "name_ja": "１０まんボルト"
+        },
+        {
+          "id": "foulplay",
+          "name": "Foul Play",
+          "usage_percent": 8.64105,
+          "weighted_count": 461.0,
+          "category": "Physical",
+          "type": "Dark",
+          "name_ja": "イカサマ"
+        }
+      ]
+    },
+    "ursaluna": {
+      "name": "Ursaluna",
+      "name_ja": "ガチグマ",
+      "teams": [
+        "team5"
+      ],
+      "raw_count": 21515,
+      "weighted_individual_count": 21515.0,
+      "published_percentages_checked": 10,
+      "moves": [
+        {
+          "id": "facade",
+          "name": "Facade",
+          "usage_percent": 94.915175,
+          "weighted_count": 20421.0,
+          "category": "Physical",
+          "type": "Normal",
+          "name_ja": "からげんき"
+        },
+        {
+          "id": "protect",
+          "name": "Protect",
+          "usage_percent": 89.18429,
+          "weighted_count": 19188.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "まもる"
+        },
+        {
+          "id": "headlongrush",
+          "name": "Headlong Rush",
+          "usage_percent": 66.521032,
+          "weighted_count": 14312.0,
+          "category": "Physical",
+          "type": "Ground",
+          "name_ja": "ぶちかまし"
+        },
+        {
+          "id": "earthquake",
+          "name": "Earthquake",
+          "usage_percent": 51.001627,
+          "weighted_count": 10973.0,
+          "category": "Physical",
+          "type": "Ground",
+          "name_ja": "じしん"
+        },
+        {
+          "id": "swordsdance",
+          "name": "Swords Dance",
+          "usage_percent": 21.691843,
+          "weighted_count": 4667.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "つるぎのまい"
+        },
+        {
+          "id": "highhorsepower",
+          "name": "High Horsepower",
+          "usage_percent": 10.508947,
+          "weighted_count": 2261.0,
+          "category": "Physical",
+          "type": "Ground",
+          "name_ja": "１０まんばりき"
+        },
+        {
+          "id": "rockslide",
+          "name": "Rock Slide",
+          "usage_percent": 8.96119,
+          "weighted_count": 1928.0,
+          "category": "Physical",
+          "type": "Rock",
+          "name_ja": "いわなだれ"
+        },
+        {
+          "id": "drainpunch",
+          "name": "Drain Punch",
+          "usage_percent": 7.143853,
+          "weighted_count": 1537.0,
+          "category": "Physical",
+          "type": "Fighting",
+          "name_ja": "ドレインパンチ"
+        },
+        {
+          "id": "closecombat",
+          "name": "Close Combat",
+          "usage_percent": 6.967232,
+          "weighted_count": 1499.0,
+          "category": "Physical",
+          "type": "Fighting",
+          "name_ja": "インファイト"
+        },
+        {
+          "id": "substitute",
+          "name": "Substitute",
+          "usage_percent": 4.573553,
+          "weighted_count": 984.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "みがわり"
+        }
+      ]
+    },
+    "hariyama": {
+      "name": "Hariyama",
+      "name_ja": "ハリテヤマ",
+      "teams": [
+        "team5"
+      ],
+      "raw_count": 1639,
+      "weighted_individual_count": 1639.0,
+      "published_percentages_checked": 10,
+      "moves": [
+        {
+          "id": "fakeout",
+          "name": "Fake Out",
+          "usage_percent": 87.980476,
+          "weighted_count": 1442.0,
+          "category": "Physical",
+          "type": "Normal",
+          "name_ja": "ねこだまし"
+        },
+        {
+          "id": "wideguard",
+          "name": "Wide Guard",
+          "usage_percent": 70.469799,
+          "weighted_count": 1155.0,
+          "category": "Status",
+          "type": "Rock",
+          "name_ja": "ワイドガード"
+        },
+        {
+          "id": "closecombat",
+          "name": "Close Combat",
+          "usage_percent": 59.853569,
+          "weighted_count": 981.0,
+          "category": "Physical",
+          "type": "Fighting",
+          "name_ja": "インファイト"
+        },
+        {
+          "id": "drainpunch",
+          "name": "Drain Punch",
+          "usage_percent": 26.479561,
+          "weighted_count": 434.0,
+          "category": "Physical",
+          "type": "Fighting",
+          "name_ja": "ドレインパンチ"
+        },
+        {
+          "id": "helpinghand",
+          "name": "Helping Hand",
+          "usage_percent": 24.527151,
+          "weighted_count": 402.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "てだすけ"
+        },
+        {
+          "id": "knockoff",
+          "name": "Knock Off",
+          "usage_percent": 24.283099,
+          "weighted_count": 398.0,
+          "category": "Physical",
+          "type": "Dark",
+          "name_ja": "はたきおとす"
+        },
+        {
+          "id": "coaching",
+          "name": "Coaching",
+          "usage_percent": 19.158023,
+          "weighted_count": 314.0,
+          "category": "Status",
+          "type": "Fighting",
+          "name_ja": "コーチング"
+        },
+        {
+          "id": "protect",
+          "name": "Protect",
+          "usage_percent": 18.608908,
+          "weighted_count": 305.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "まもる"
+        },
+        {
+          "id": "bulletpunch",
+          "name": "Bullet Punch",
+          "usage_percent": 14.154973,
+          "weighted_count": 232.0,
+          "category": "Physical",
+          "type": "Steel",
+          "name_ja": "バレットパンチ"
+        },
+        {
+          "id": "facade",
+          "name": "Facade",
+          "usage_percent": 9.395973,
+          "weighted_count": 154.0,
+          "category": "Physical",
+          "type": "Normal",
+          "name_ja": "からげんき"
+        }
+      ]
+    },
+    "primarina": {
+      "name": "Primarina",
+      "name_ja": "アシレーヌ",
+      "teams": [
+        "team5"
+      ],
+      "raw_count": 4901,
+      "weighted_individual_count": 4901.0,
+      "published_percentages_checked": 10,
+      "moves": [
+        {
+          "id": "hypervoice",
+          "name": "Hyper Voice",
+          "usage_percent": 82.942257,
+          "weighted_count": 4065.0,
+          "category": "Special",
+          "type": "Normal",
+          "name_ja": "ハイパーボイス"
+        },
+        {
+          "id": "moonblast",
+          "name": "Moonblast",
+          "usage_percent": 64.864313,
+          "weighted_count": 3179.0,
+          "category": "Special",
+          "type": "Fairy",
+          "name_ja": "ムーンフォース"
+        },
+        {
+          "id": "protect",
+          "name": "Protect",
+          "usage_percent": 54.397062,
+          "weighted_count": 2666.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "まもる"
+        },
+        {
+          "id": "dazzlinggleam",
+          "name": "Dazzling Gleam",
+          "usage_percent": 21.628239,
+          "weighted_count": 1060.0,
+          "category": "Special",
+          "type": "Fairy",
+          "name_ja": "マジカルシャイン"
+        },
+        {
+          "id": "icebeam",
+          "name": "Ice Beam",
+          "usage_percent": 17.975923,
+          "weighted_count": 881.0,
+          "category": "Special",
+          "type": "Ice",
+          "name_ja": "れいとうビーム"
+        },
+        {
+          "id": "aquajet",
+          "name": "Aqua Jet",
+          "usage_percent": 15.058151,
+          "weighted_count": 738.0,
+          "category": "Physical",
+          "type": "Water",
+          "name_ja": "アクアジェット"
+        },
+        {
+          "id": "calmmind",
+          "name": "Calm Mind",
+          "usage_percent": 14.813303,
+          "weighted_count": 726.0,
+          "category": "Status",
+          "type": "Psychic",
+          "name_ja": "めいそう"
+        },
+        {
+          "id": "waterpledge",
+          "name": "Water Pledge",
+          "usage_percent": 14.527647,
+          "weighted_count": 712.0,
+          "category": "Special",
+          "type": "Water",
+          "name_ja": "みずのちかい"
+        },
+        {
+          "id": "energyball",
+          "name": "Energy Ball",
+          "usage_percent": 12.34442,
+          "weighted_count": 605.0,
+          "category": "Special",
+          "type": "Grass",
+          "name_ja": "エナジーボール"
+        },
+        {
+          "id": "drainingkiss",
+          "name": "Draining Kiss",
+          "usage_percent": 11.93634,
+          "weighted_count": 585.0,
+          "category": "Special",
+          "type": "Fairy",
+          "name_ja": "ドレインキッス"
+        }
+      ]
+    },
+    "bronzong": {
+      "name": "Bronzong",
+      "name_ja": "ドータクン",
+      "teams": [
+        "team5"
+      ],
+      "raw_count": 3174,
+      "weighted_individual_count": 3174.0,
+      "published_percentages_checked": 10,
+      "moves": [
+        {
+          "id": "trickroom",
+          "name": "Trick Room",
+          "usage_percent": 74.448645,
+          "weighted_count": 2363.0,
+          "category": "Status",
+          "type": "Psychic",
+          "name_ja": "トリックルーム"
+        },
+        {
+          "id": "bodypress",
+          "name": "Body Press",
+          "usage_percent": 43.163201,
+          "weighted_count": 1370.0,
+          "category": "Physical",
+          "type": "Fighting",
+          "name_ja": "ボディプレス"
+        },
+        {
+          "id": "gyroball",
+          "name": "Gyro Ball",
+          "usage_percent": 40.989288,
+          "weighted_count": 1301.0,
+          "category": "Physical",
+          "type": "Steel",
+          "name_ja": "ジャイロボール"
+        },
+        {
+          "id": "protect",
+          "name": "Protect",
+          "usage_percent": 29.426591,
+          "weighted_count": 934.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "まもる"
+        },
+        {
+          "id": "irondefense",
+          "name": "Iron Defense",
+          "usage_percent": 28.229364,
+          "weighted_count": 896.0,
+          "category": "Status",
+          "type": "Steel",
+          "name_ja": "てっぺき"
+        },
+        {
+          "id": "helpinghand",
+          "name": "Helping Hand",
+          "usage_percent": 18.746062,
+          "weighted_count": 595.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "てだすけ"
+        },
+        {
+          "id": "safeguard",
+          "name": "Safeguard",
+          "usage_percent": 14.240706,
+          "weighted_count": 452.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "しんぴのまもり"
+        },
+        {
+          "id": "raindance",
+          "name": "Rain Dance",
+          "usage_percent": 13.42155,
+          "weighted_count": 426.0,
+          "category": "Status",
+          "type": "Water",
+          "name_ja": "雨"
+        },
+        {
+          "id": "hypnosis",
+          "name": "Hypnosis",
+          "usage_percent": 13.26402,
+          "weighted_count": 421.0,
+          "category": "Status",
+          "type": "Psychic",
+          "name_ja": "さいみんじゅつ"
+        },
+        {
+          "id": "nightshade",
+          "name": "Night Shade",
+          "usage_percent": 13.169502,
+          "weighted_count": 418.0,
+          "category": "Special",
+          "type": "Ghost",
+          "name_ja": "ナイトヘッド"
+        }
+      ]
+    },
+    "tsareena": {
+      "name": "Tsareena",
+      "name_ja": "アマージョ",
+      "teams": [
+        "team5"
+      ],
+      "raw_count": 8460,
+      "weighted_individual_count": 8460.0,
+      "published_percentages_checked": 10,
+      "moves": [
+        {
+          "id": "tripleaxel",
+          "name": "Triple Axel",
+          "usage_percent": 86.678487,
+          "weighted_count": 7333.0,
+          "category": "Physical",
+          "type": "Ice",
+          "name_ja": "トリプルアクセル"
+        },
+        {
+          "id": "powerwhip",
+          "name": "Power Whip",
+          "usage_percent": 82.387707,
+          "weighted_count": 6970.0,
+          "category": "Physical",
+          "type": "Grass",
+          "name_ja": "パワーウィップ"
+        },
+        {
+          "id": "protect",
+          "name": "Protect",
+          "usage_percent": 57.033097,
+          "weighted_count": 4825.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "まもる"
+        },
+        {
+          "id": "helpinghand",
+          "name": "Helping Hand",
+          "usage_percent": 45.910165,
+          "weighted_count": 3884.0,
+          "category": "Status",
+          "type": "Normal",
+          "name_ja": "てだすけ"
+        },
+        {
+          "id": "taunt",
+          "name": "Taunt",
+          "usage_percent": 28.676123,
+          "weighted_count": 2426.0,
+          "category": "Status",
+          "type": "Dark",
+          "name_ja": "ちょうはつ"
+        },
+        {
+          "id": "highjumpkick",
+          "name": "High Jump Kick",
+          "usage_percent": 25.650118,
+          "weighted_count": 2170.0,
+          "category": "Physical",
+          "type": "Fighting",
+          "name_ja": "とびひざげり"
+        },
+        {
+          "id": "knockoff",
+          "name": "Knock Off",
+          "usage_percent": 21.595745,
+          "weighted_count": 1827.0,
+          "category": "Physical",
+          "type": "Dark",
+          "name_ja": "はたきおとす"
+        },
+        {
+          "id": "uturn",
+          "name": "U-turn",
+          "usage_percent": 18.723404,
+          "weighted_count": 1584.0,
+          "category": "Physical",
+          "type": "Bug",
+          "name_ja": "とんぼがえり"
+        },
+        {
+          "id": "tropkick",
+          "name": "Trop Kick",
+          "usage_percent": 6.808511,
+          "weighted_count": 576.0,
+          "category": "Physical",
+          "type": "Grass",
+          "name_ja": "トロピカルキック"
+        },
+        {
+          "id": "playrough",
+          "name": "Play Rough",
+          "usage_percent": 4.078014,
+          "weighted_count": 345.0,
+          "category": "Physical",
+          "type": "Fairy",
+          "name_ja": "じゃれつく"
+        }
+      ]
+    }
+  }
+}

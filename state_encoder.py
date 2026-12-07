@@ -4,6 +4,7 @@ from config import (OBS_DIM, LEGACY_OBS_DIM, SPECIES_FEATURE_DIM,
                     HISTORY_MOVE_IDS, MOVE_HISTORY_DIM, SWITCH_SLOT_DIM, SWITCH_HISTORY_DIM)
 from poke_env.data import GenData, to_id_str
 from rich_observation import rich_features
+from tactical_observation import tactical_features, public_teams
 
 STATUS_LIST = ["brn", "frz", "par", "psn", "slp", "tox", "fnt", None]
 
@@ -212,10 +213,7 @@ def species_features(pokemon):
 def selection_features(battle):
     # Own order must match action_mapper._teampreview_orders. The opponent's
     # preview is a set in poke-env, so sort it for deterministic observations.
-    own = list((getattr(battle, "team", {}) or {}).values())
-    preview = getattr(battle, "teampreview_opponent_team", None)
-    opponents = list(preview or (getattr(battle, "opponent_team", {}) or {}).values())
-    opponents.sort(key=lambda mon: getattr(mon, "species", "") or "")
+    own, opponents = public_teams(battle)
     features = [np.array([float(bool(getattr(battle, "teampreview", False)))], dtype=np.float32)]
     for team in (own, opponents):
         features.extend(species_features(team[i] if i < len(team) else None) for i in range(6))
@@ -263,7 +261,7 @@ def switch_history_features(battle, history=None):
     return result
 
 
-def embed_battle(battle, move_history=None, switch_history=None, flow=None) -> np.ndarray:
+def embed_battle(battle, move_history=None, switch_history=None, flow=None, *, own_sets=None) -> np.ndarray:
     """
     PPOに入れる固定長ベクトル。
     記憶したい情報：
@@ -307,4 +305,5 @@ def embed_battle(battle, move_history=None, switch_history=None, flow=None) -> n
     return np.concatenate([vec, selection_features(battle),
                            move_history_features(battle, move_history),
                            switch_history_features(battle, switch_history),
-                           rich_features(battle, flow)]).astype(np.float32)
+                           rich_features(battle, flow),
+                           tactical_features(battle, own_sets=own_sets)]).astype(np.float32)

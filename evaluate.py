@@ -13,7 +13,7 @@ import torch
 from config import LOCAL_SERVER, TEAM_PATH, EVAL_FORMAT, PPOConfig, new_error_log_path
 from max_damage_player import MaxDamageDoublesPlayer
 from ppo import PPOAgent
-from players import FixedTeamRandomDoublesPlayer, PPODoublesPlayer as BasePPODoublesPlayer
+from players import PPODoublesPlayer as BasePPODoublesPlayer
 from team_loader import load_team
 from train import training_account, run_training_battle, stop_players
 from training_errors import TrainingErrorRecorder
@@ -186,8 +186,7 @@ async def main(n_eval=100, *, model=None, block_fake_out=False, seed=42):
 
     print(f"evaluation error log: {cfg.error_log_path}")
     print(f"evaluation model: {cfg.model_path}; learner block_fake_out={block_fake_out}; seed={seed}", flush=True)
-    opponents = [(FixedTeamRandomDoublesPlayer, "random"),
-                 (MaxDamageDoublesPlayer, "maxdamage"),
+    opponents = [(MaxDamageDoublesPlayer, "maxdamage"),
                  (partial(PPODoublesPlayer, ppo_agent=agent, training=False), "selfplay")]
     pairs = list(combinations(teams, 2))
     print(f"round robin: {len(pairs)} pairs x {n_eval} battles x {len(opponents)} agents "
@@ -208,7 +207,7 @@ async def main(n_eval=100, *, model=None, block_fake_out=False, seed=42):
     print(f"evaluation results: {report}", flush=True)
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Round robin of team1-team5: PPO vs random, maxdamage, and PPO")
+    parser = argparse.ArgumentParser(description="Round robin of team1-team5: PPO vs maxdamage and PPO")
     parser.add_argument("--battles", type=int, default=100, help="Battles per team pair and player2 agent; teams alternate (default: 100)")
     parser.add_argument("--model", help="Model to evaluate")
     parser.add_argument("--block-fake-out", action="store_true", help="Restrict the evaluated PPO only; opponents remain unrestricted")

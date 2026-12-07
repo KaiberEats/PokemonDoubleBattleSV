@@ -15,7 +15,13 @@ from performance_timing import TIMINGS
 
 HISTORY_DIM = 256
 STATIC_MOVE_DIM = 128
-DYNAMIC_MOVE_DIM = 64 + STATIC_MOVE_DIM
+LEGACY_DYNAMIC_MOVE_DIM = 64 + STATIC_MOVE_DIM
+# These five values are exact duplicates of the embedded static move metadata.
+# Keep one copy and expose the mapping for lossless checkpoint conversion.
+DYNAMIC_DUPLICATES = {0: 65, 1: 66, 2: 67, 13: 74, 14: 73}
+DYNAMIC_KEEP = tuple(i for i in range(LEGACY_DYNAMIC_MOVE_DIM) if i not in DYNAMIC_DUPLICATES)
+DYNAMIC_MOVE_DIM = len(DYNAMIC_KEEP)
+DYNAMIC_STATIC_OFFSET = DYNAMIC_KEEP.index(64)
 SET_DIM = 4 * STATIC_MOVE_DIM + 64
 TIMER_NAMES = ("raindance", "sunnyday", "sandstorm", "snow", "hail",
                "trickroom", "electricterrain", "grassyterrain", "mistyterrain",
@@ -179,7 +185,7 @@ def rich_features(battle, flow=None):
         mon = active[slot] if slot < len(active) else None
         moves = available[slot] if slot < len(available) else []
         for index, move in enumerate(moves[:4]):
-            values = np.zeros(DYNAMIC_MOVE_DIM, dtype=np.float32)
+            values = np.zeros(LEGACY_DYNAMIC_MOVE_DIM, dtype=np.float32)
             move_id = getattr(move, "id", "")
             data = GenData.from_gen(9).moves.get(move_id, {})
             values[:3] = [data.get("category") == kind for kind in ("Physical", "Special", "Status")]
@@ -242,7 +248,7 @@ def rich_features(battle, flow=None):
             values[61] = float(bool(data.get("weather") or data.get("terrain") or data.get("pseudoWeather")))
             values[62] = float(bool(data.get("sideCondition")))
             values[63] = float(bool(data.get("volatileStatus")))
-            out[start:start + DYNAMIC_MOVE_DIM] = values
+            out[start:start + DYNAMIC_MOVE_DIM] = values[list(DYNAMIC_KEEP)]
             start += DYNAMIC_MOVE_DIM
         start = HISTORY_DIM + TIMER_DIM + (slot + 1) * 4 * DYNAMIC_MOVE_DIM
     start = HISTORY_DIM + TIMER_DIM + 8 * DYNAMIC_MOVE_DIM

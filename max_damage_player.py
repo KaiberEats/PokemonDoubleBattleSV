@@ -4,17 +4,6 @@ from poke_env.player.battle_order import BattleOrder, DoubleBattleOrder
 from training_errors import TrainingDiagnosticsMixin
 
 
-OFFENSIVE_STAT_BY_CATEGORY = {
-    "PHYSICAL": "atk",
-    "SPECIAL": "spa",
-}
-
-DEFENSIVE_STAT_BY_CATEGORY = {
-    "PHYSICAL": "def",
-    "SPECIAL": "spd",
-}
-
-
 def _enum_name(value):
     return str(getattr(value, "name", getattr(value, "value", value))).upper()
 
@@ -26,122 +15,6 @@ def _safe_float(value, default=0.0):
         return float(value)
     except Exception:
         return default
-
-
-def _boost_multiplier(stage):
-    stage = max(-6, min(6, int(_safe_float(stage, 0))))
-    if stage >= 0:
-        return (2 + stage) / 2
-    return 2 / (2 - stage)
-
-
-def _accuracy_multiplier(move):
-    accuracy = getattr(move, "accuracy", 1.0)
-    if accuracy is True:
-        return 1.0
-    accuracy = _safe_float(accuracy, 1.0)
-    if accuracy > 1:
-        accuracy /= 100.0
-    return max(0.0, min(1.0, accuracy))
-
-
-def _expected_hits(move):
-    return max(1.0, _safe_float(getattr(move, "expected_hits", 1), 1.0))
-
-
-def _flag_enabled(flags, name):
-    try:
-        if isinstance(flags, dict):
-            return bool(flags.get(name))
-        return name in flags
-    except Exception:
-        return False
-
-
-def _ability_multiplier(attacker, move, category_name):
-    ability = str(getattr(attacker, "ability", "") or "").lower().replace(" ", "")
-    base_power = _safe_float(getattr(move, "base_power", 0), 0)
-    move_flags = getattr(move, "flags", {}) or {}
-    move_id = str(getattr(move, "id", "") or "")
-
-    multiplier = 1.0
-    if ability == "adaptability" and _has_stab(attacker, move):
-        multiplier *= 4 / 3
-    if ability == "technician" and 0 < base_power <= 60:
-        multiplier *= 1.5
-    if ability in {"hugepower", "purepower"} and category_name == "PHYSICAL":
-        multiplier *= 2.0
-    if ability == "toughclaws" and _flag_enabled(move_flags, "contact"):
-        multiplier *= 1.3
-    if ability == "ironfist" and _flag_enabled(move_flags, "punch"):
-        multiplier *= 1.2
-    if ability == "strongjaw" and _flag_enabled(move_flags, "bite"):
-        multiplier *= 1.5
-    if ability == "megalauncher" and _flag_enabled(move_flags, "pulse"):
-        multiplier *= 1.5
-    if ability == "sharpness" and _flag_enabled(move_flags, "slicing"):
-        multiplier *= 1.5
-    if ability == "reckless" and getattr(move, "recoil", 0):
-        multiplier *= 1.2
-    if ability == "sheerforce" and getattr(move, "secondary", None):
-        multiplier *= 1.3
-    if ability == "gorillatactics" and category_name == "PHYSICAL":
-        multiplier *= 1.5
-    if ability == "supremeoverlord" and category_name in OFFENSIVE_STAT_BY_CATEGORY:
-        multiplier *= 1.1
-    if ability == "pixilate" and move_id in {"quickattack", "hypervoice", "facade", "doubleedge"}:
-        multiplier *= 1.2
-
-    return multiplier
-
-
-def _has_stab(attacker, move):
-    move_type = getattr(move, "type", None)
-    return move_type is not None and move_type in (getattr(attacker, "type_1", None), getattr(attacker, "type_2", None))
-
-
-def _stab_multiplier(attacker, move):
-    if not _has_stab(attacker, move):
-        return 1.0
-    try:
-        return _safe_float(attacker.stab_multiplier, 1.5)
-    except Exception:
-        return 1.5
-
-
-def _stat_ratio(attacker, target, move):
-    category_name = _enum_name(getattr(move, "category", ""))
-    offensive_stat = OFFENSIVE_STAT_BY_CATEGORY.get(category_name)
-    defensive_stat = DEFENSIVE_STAT_BY_CATEGORY.get(category_name)
-    if offensive_stat is None or defensive_stat is None:
-        return 1.0
-
-    attacker_stats = getattr(attacker, "stats", {}) or {}
-    target_stats = getattr(target, "stats", {}) or {}
-    attacker_boosts = getattr(attacker, "boosts", {}) or {}
-    target_boosts = getattr(target, "boosts", {}) or {}
-
-    attack = _safe_float(attacker_stats.get(offensive_stat), 100.0)
-    defense = _safe_float(target_stats.get(defensive_stat), 100.0)
-    attack *= _boost_multiplier(attacker_boosts.get(offensive_stat, 0))
-    defense *= _boost_multiplier(target_boosts.get(defensive_stat, 0))
-    return attack / max(1.0, defense)
-
-
-def _weather_multiplier(battle, move):
-    weather = str(getattr(battle, "weather", "") or "").lower()
-    move_type = str(getattr(getattr(move, "type", None), "name", getattr(move, "type", ""))).lower()
-    if "rain" in weather or "primordial" in weather:
-        if "water" in move_type:
-            return 1.5
-        if "fire" in move_type:
-            return 0.5
-    if "sun" in weather or "desolate" in weather:
-        if "fire" in move_type:
-            return 1.5
-        if "water" in move_type:
-            return 0.5
-    return 1.0
 
 
 def _target_for_showdown_position(battle, target_position):
@@ -165,40 +38,46 @@ def _active_at(active, index):
     return None
 
 
+def _estimated_max_hp(pokemon, known=False):
+    """Use visible HP stats, otherwise species/level with 31 IV, 0 EV.
+
+    Opponent max_hp=100 in poke-env is a percentage scale, not actual HP.
+    Never read the other player's private team or assume its EVs/nature.
+    """
+    if known and _safe_float(getattr(pokemon,"max_hp",0),0) > 0:
+        return float(pokemon.max_hp)
+    stats = getattr(pokemon, "stats", {}) or {}
+    if _safe_float(stats.get("hp"), 0) > 0:
+        return float(stats["hp"])
+    base = (getattr(pokemon, "base_stats", {}) or {}).get("hp")
+    level = max(1, _safe_float(getattr(pokemon, "level", 50), 50))
+    if base is not None:
+        if str(getattr(pokemon, "species", "")) == "shedinja":
+            return 1.0
+        return int((2 * float(base) + 31) * level / 100) + level + 10
+    return max(1, _safe_float(getattr(pokemon, "max_hp", 200), 200))
+
+
+def _estimated_hp(pokemon, known=False):
+    return _estimated_max_hp(pokemon, known) * max(0, min(1, _safe_float(getattr(pokemon, "current_hp_fraction", 1), 1)))
+
+
+# The observation and opponent share one HP damage/speed rules implementation.
+from battle_predictions import predict_damage, situational_base_power
+
+
 def estimate_damage_score(battle, attacker, move, target_position):
+    """Expected remaining-HP fraction, using the shared public damage engine."""
     if not _safe_damage_target(move, target_position):
         return 0.0
-    base_power = _safe_float(getattr(move, "base_power", 0), 0)
-    if base_power <= 0:
-        return 0.0
-
     target = _target_for_showdown_position(battle, target_position)
     targets = [target] if target is not None else list(getattr(battle, "opponent_active_pokemon", []) or [])
-    targets = [pokemon for pokemon in targets if pokemon is not None and not getattr(pokemon, "fainted", False)]
+    targets = [m for m in targets if m is not None and not getattr(m, "fainted", False)]
     if not targets:
         return 0.0
-
-    category_name = _enum_name(getattr(move, "category", ""))
-    attacker_score = base_power
-    attacker_score *= _accuracy_multiplier(move)
-    attacker_score *= _expected_hits(move)
-    attacker_score *= _stab_multiplier(attacker, move)
-    attacker_score *= _ability_multiplier(attacker, move, category_name)
-    attacker_score *= _weather_multiplier(battle, move)
-
-    total = 0.0
-    for target in targets:
-        try:
-            type_multiplier = _safe_float(target.damage_multiplier(move), 1.0)
-        except Exception:
-            type_multiplier = 1.0
-        if type_multiplier <= 0:
-            continue
-        hp_fraction = max(0.05, _safe_float(getattr(target, "current_hp_fraction", 1.0), 1.0))
-        ko_pressure = 1.0 / hp_fraction
-        total += attacker_score * type_multiplier * _stat_ratio(attacker, target, move) * ko_pressure
-
-    return total
+    return sum(predict_damage(battle, attacker, target, move,
+                             attacker_side="own", defender_side="opponent").hp
+               / max(1, _estimated_hp(target)) for target in targets)
 
 
 def _safe_damage_target(move, target):
@@ -225,6 +104,21 @@ def _best_switch_order(switches):
 
 
 class MaxDamageDoublesPlayer(TrainingDiagnosticsMixin, Player):
+    def _action_request_ready(self, battle):
+        request = getattr(battle, "last_request", None) or getattr(battle, "_last_request", {}) or {}
+        # Replacement choices do not need a damage target (both opposing
+        # slots can be empty while the players simultaneously replace KOs).
+        if request.get("teamPreview") or any(request.get("forceSwitch", [])):
+            return True
+        if "active" not in request:
+            return True
+        # The initial private request can arrive before public switch/turn
+        # events. Never interpret this incomplete view as zero damage.
+        previous_turn = getattr(self, "_action_request_turns_sent", {}).get(battle.battle_tag, 0)
+        return (getattr(battle, "turn", 0) > previous_turn
+                and any(mon is not None and not getattr(mon, "fainted", False)
+                        for mon in (getattr(battle, "opponent_active_pokemon", []) or [])))
+
     @staticmethod
     def choose_random_doubles_move(battle):
         """Fallback must obey the same no-friendly-fire rule as the scorer."""

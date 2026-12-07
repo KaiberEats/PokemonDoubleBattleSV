@@ -4,6 +4,7 @@ from collections import Counter
 from switch_history import SwitchHistory
 from rich_observation import BattleFlow
 from state_encoder import embed_battle
+from own_set_metadata import own_set_metadata
 from action_mapper import (
     action_to_order,
     legal_action_mask,
@@ -117,7 +118,8 @@ class PPODoublesPlayer(TrainingDiagnosticsMixin, Player):
         tag = battle.battle_tag
         return embed_battle(battle, getattr(self, "_move_histories", {}).get(tag),
                             getattr(self, "_switch_histories", {}).get(tag),
-                            getattr(self, "_battle_flows", {}).get(tag))
+                            getattr(self, "_battle_flows", {}).get(tag),
+                            own_sets=own_set_metadata(self))
 
     def finalize_battle(self, battle):
         """

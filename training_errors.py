@@ -225,12 +225,19 @@ class TrainingDiagnosticsMixin:
             battle, from_teampreview_request=from_teampreview_request,
             maybe_default_order=maybe_default_order)
 
+    def _action_request_ready(self, battle):
+        return True
+
     async def _parse_messages_and_preview(self, split_messages):
         tag = split_messages[0][0].lstrip(">")
         if not hasattr(self, "_parsing_battle_messages"):
             self._parsing_battle_messages = set()
         if not hasattr(self, "_action_requests_sent"):
             self._action_requests_sent = {}
+        if not hasattr(self, "_action_request_turns_sent"):
+            self._action_request_turns_sent = {}
+        if not hasattr(self, "_deferred_action_requests"):
+            self._deferred_action_requests = {}
         self._parsing_battle_messages.add(tag)
         try:
             result = await super()._handle_battle_message(split_messages)
@@ -240,22 +247,39 @@ class TrainingDiagnosticsMixin:
         if battle is not None:
             if battle.finished:
                 self._action_requests_sent.pop(tag, None)
+                self._deferred_action_requests.pop(tag, None)
+                self._action_request_turns_sent.pop(tag, None)
                 if hasattr(self, "_preview_orders_sent"):
                     self._preview_orders_sent = {key for key in self._preview_orders_sent if key[0] != tag}
-            elif any(len(msg) > 2 and msg[1] == "request" and msg[2]
-                     for msg in split_messages[1:]):
+            elif (tag in self._deferred_action_requests
+                  or any(len(msg) > 2 and msg[1] == "request" and msg[2]
+                         for msg in split_messages[1:])):
                 request = getattr(battle, "last_request", None) or getattr(battle, "_last_request", {}) or {}
-                if request.get("teamPreview"):
+                if request.get("wait"):
+                    self._deferred_action_requests.pop(tag, None)
+                elif request.get("teamPreview"):
+                    self._deferred_action_requests.pop(tag, None)
                     await self._handle_battle_request(battle, from_teampreview_request=True)
                 elif (not request.get("wait")
                       and ("active" in request or any(request.get("forceSwitch", [])))):
                     # poke-env 0.9 normally acts on |turn|, not on ordinary
                     # |request| messages. New servers may deliver them later.
                     key = request.get("rqid")
+                    if tag in self._action_requests_sent and self._action_requests_sent[tag] == key:
+                        self._deferred_action_requests.pop(tag, None)
+                        return result
+                    if not self._action_request_ready(battle):
+                        # Do not sleep or block the parser: subsequent switch /
+                        # turn batches must be processed to make us ready.
+                        self._deferred_action_requests[tag] = key
+                        return result
+                    self._deferred_action_requests.pop(tag, None)
                     if tag not in self._action_requests_sent or self._action_requests_sent[tag] != key:
                         self._action_requests_sent[tag] = key
                         try:
                             await self._handle_battle_request(battle)
+                            if "active" in request and not any(request.get("forceSwitch", [])):
+                                self._action_request_turns_sent[tag] = getattr(battle, "turn", 0)
                         except Exception:
                             self._action_requests_sent.pop(tag, None)
                             raise

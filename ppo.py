@@ -4,7 +4,11 @@ import torch.nn as nn
 import torch.optim as optim
 from itertools import permutations
 from config import OBS_DIM, LEGACY_OBS_DIM, SPECIES_OBS_DIM, MOVE_HISTORY_OBS_DIM, SPECIES_FEATURE_DIM, ACTION_DIM, PPOConfig
-from config import PRE_RICH_OBS_DIM, OWN_SET_OFFSET, SET_DIM
+from config import (PRE_RICH_OBS_DIM, OWN_SET_OFFSET, SET_DIM, TACTICAL_OFFSET,
+                    PRE_TACTICAL_OBS_DIM, PRE_TACTICAL_LEGACY_OBS_DIM)
+from rich_observation import (HISTORY_DIM, TIMER_DIM, DYNAMIC_MOVE_DIM,
+                              LEGACY_DYNAMIC_MOVE_DIM, DYNAMIC_KEEP, DYNAMIC_DUPLICATES)
+from tactical_observation import SELECTION_TACTICAL_DIM, selection_tactical_features
 
 
 class SelectionPolicy(nn.Module):
@@ -14,6 +18,7 @@ class SelectionPolicy(nn.Module):
         super().__init__()
         self.encoder = nn.Sequential(nn.Linear(SPECIES_FEATURE_DIM, hidden_dim), nn.Tanh())
         self.set_encoder = nn.Linear(SET_DIM, hidden_dim, bias=False)
+        self.tactical_encoder = nn.Linear(SELECTION_TACTICAL_DIM, hidden_dim, bias=False)
         self.policy = nn.Sequential(nn.Linear(6 * hidden_dim, hidden_dim), nn.Tanh(), nn.Linear(hidden_dim, 1))
         self.value = nn.Sequential(nn.Linear(2 * hidden_dim, hidden_dim), nn.Tanh(), nn.Linear(hidden_dim, 1))
         self.register_buffer("orders", torch.tensor(list(permutations(range(6), 4))), persistent=False)
@@ -22,7 +27,9 @@ class SelectionPolicy(nn.Module):
         species = x[:, LEGACY_OBS_DIM + 1:SPECIES_OBS_DIM].reshape(-1, 12, SPECIES_FEATURE_DIM)
         encoded = self.encoder(species)
         own_sets = x[:, OWN_SET_OFFSET:OWN_SET_OFFSET + 6 * SET_DIM].reshape(-1, 6, SET_DIM)
-        encoded = torch.cat((encoded[:, :6] + torch.tanh(self.set_encoder(own_sets)), encoded[:, 6:]), dim=1)
+        tactical = selection_tactical_features(x[:, TACTICAL_OFFSET:])
+        encoded = torch.cat((encoded[:, :6] + torch.tanh(self.set_encoder(own_sets))
+                             + torch.tanh(self.tactical_encoder(tactical)), encoded[:, 6:]), dim=1)
         present = species[:, :, :1]
         own, opponent = encoded[:, :6], encoded[:, 6:]
         own_pool = (own * present[:, :6]).sum(1) / present[:, :6].sum(1).clamp_min(1)
@@ -197,7 +204,24 @@ class PPOAgent:
         state = torch.load(path, map_location=self.device)
         weight = state["body.0.weight"]
         expected = self.net.body[0].weight
-        if weight.shape[0] == expected.shape[0] and weight.shape[1] in (LEGACY_OBS_DIM, SPECIES_OBS_DIM, MOVE_HISTORY_OBS_DIM, PRE_RICH_OBS_DIM):
+        if weight.shape[0] == expected.shape[0] and weight.shape[1] == PRE_TACTICAL_LEGACY_OBS_DIM:
+            # Fold the removed duplicate columns into the surviving copy. With
+            # the same public state this preserves the old battle policy exactly.
+            expanded = torch.zeros_like(expected)
+            prefix = PRE_RICH_OBS_DIM + HISTORY_DIM + TIMER_DIM
+            expanded[:, :prefix] = weight[:, :prefix]
+            for slot in range(8):
+                old_start = prefix + slot * LEGACY_DYNAMIC_MOVE_DIM
+                new_start = prefix + slot * DYNAMIC_MOVE_DIM
+                block = weight[:, old_start:old_start + LEGACY_DYNAMIC_MOVE_DIM]
+                expanded[:, new_start:new_start + DYNAMIC_MOVE_DIM] = block[:, list(DYNAMIC_KEEP)]
+                for removed, retained in DYNAMIC_DUPLICATES.items():
+                    expanded[:, new_start + DYNAMIC_KEEP.index(retained)] += block[:, removed]
+            old_sets = prefix + 8 * LEGACY_DYNAMIC_MOVE_DIM
+            expanded[:, OWN_SET_OFFSET:PRE_TACTICAL_OBS_DIM] = weight[:, old_sets:]
+            state['body.0.weight'] = expanded
+            print('Loaded earlier model: merged duplicate observations and added tactical inputs with zero weights; further training required.')
+        elif weight.shape[0] == expected.shape[0] and weight.shape[1] in (LEGACY_OBS_DIM, SPECIES_OBS_DIM, MOVE_HISTORY_OBS_DIM, PRE_RICH_OBS_DIM, PRE_TACTICAL_OBS_DIM):
             expanded = torch.zeros_like(expected)
             expanded[:, :weight.shape[1]] = weight
             state["body.0.weight"] = expanded
@@ -210,5 +234,8 @@ class PPOAgent:
         if "selection.set_encoder.weight" not in state:
             state["selection.set_encoder.weight"] = torch.zeros_like(self.net.selection.set_encoder.weight)
             print("Loaded earlier selection model: own-set inputs initialized with zero weights; further training required.")
+        if 'selection.tactical_encoder.weight' not in state:
+            state['selection.tactical_encoder.weight'] = torch.zeros_like(self.net.selection.tactical_encoder.weight)
+            print('Loaded earlier selection model: tactical inputs initialized with zero weights; further training required.')
         self.net.load_state_dict(state)
         self.net.eval()

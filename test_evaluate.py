@@ -7,7 +7,6 @@ from unittest.mock import AsyncMock, Mock, patch
 
 from config import EVAL_FORMAT, PPOConfig, TEAM_PATH
 from evaluate import PPODoublesPlayer, evaluate_against, main, format_summary
-from players import FixedTeamRandomDoublesPlayer
 from max_damage_player import MaxDamageDoublesPlayer
 from team_loader import load_team
 
@@ -24,13 +23,13 @@ class EvaluationTests(unittest.IsolatedAsyncioTestCase):
     def pair(self):
         return tuple((f'team{i}', load_team(TEAM_PATH.with_name(f'team{i}.txt'))) for i in (1, 2))
 
-    async def test_default_schedule_has_3000_battles_and_three_modes(self):
+    async def test_default_schedule_has_2000_battles_and_two_modes(self):
         with patch('evaluate.DeterministicPPOAgent') as agent, patch('evaluate.evaluate_against', new_callable=AsyncMock, return_value=[]) as play:
             await main()
         calls = play.await_args_list
-        self.assertEqual(len(calls), 30)
+        self.assertEqual(len(calls), 20)
         expected = list(combinations([f'team{i}' for i in range(1, 6)], 2))
-        for index, mode in enumerate(('random', 'maxdamage', 'selfplay')):
+        for index, mode in enumerate(('maxdamage', 'selfplay')):
             group = calls[index*10:(index+1)*10]
             self.assertEqual([c.args[2] for c in group], [mode]*10)
             self.assertEqual([tuple(name for name, team in c.args[4]) for c in group], expected)
@@ -39,10 +38,9 @@ class EvaluationTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIs(call.args[0], agent.return_value)
                 for name, team in call.args[4]:
                     self.assertEqual(team, load_team(TEAM_PATH.with_name(f'{name}.txt')))
-        self.assertIs(calls[0].args[1], FixedTeamRandomDoublesPlayer)
-        self.assertIs(calls[10].args[1], MaxDamageDoublesPlayer)
-        self.assertIs(calls[20].args[1].keywords['ppo_agent'], agent.return_value)
-        self.assertFalse(calls[20].args[1].keywords['training'])
+        self.assertIs(calls[0].args[1], MaxDamageDoublesPlayer)
+        self.assertIs(calls[10].args[1].keywords['ppo_agent'], agent.return_value)
+        self.assertFalse(calls[10].args[1].keywords['training'])
         agent.return_value.update.assert_not_called()
         agent.return_value.save.assert_not_called()
 

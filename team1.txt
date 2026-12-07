@@ -46,7 +46,7 @@ Jolly Nature
 - Stomping Tantrum
 - Rock Slide
 - U-turn
-- Tera Blast
+- Earthquake
 
 Chien-Pao @ Focus Sash
 Ability: Sword of Ruin

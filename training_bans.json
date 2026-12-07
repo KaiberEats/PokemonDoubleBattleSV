@@ -53,6 +53,7 @@
     "skillswap": "Replaces abilities",
     "roleplay": "Copies abilities",
     "entrainment": "Replaces abilities",
-    "doodle": "Copies abilities to both allies"
+    "doodle": "Copies abilities to both allies",
+    "terablast": "No Terastallization actions in this project; use a suitable non-Tera move instead"
   }
 }
