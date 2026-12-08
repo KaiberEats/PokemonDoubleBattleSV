@@ -184,20 +184,21 @@ python evaluate.py
 ```
 
 評価形式:
-- PPOエージェント vs ランダム／ダメージ重視。セルフプレイは既定で無効です。
-- `gen9vgc2024regg`
-- PPO側は `team1.txt`〜`team5.txt` の各固定チームを順に使用。チーム名・相手の種類ごとに勝率を表示します。
-- チームプレビューで4体選出
-- 各チームでランダム・ダメージ重視を相手に100戦ずつ、5チーム合計1000戦評価します。
-- `python evaluate.py --self-play` でセルフプレイを再度有効にできます。その場合は5チーム×3種類×100戦＝1500戦です。
-- 相手のパーティは毎戦ランダム生成。学習と同じ `training_bans.json`、技・特性の除外、サーバー検証を適用します。
-- 各チーム・各対戦相手に同じseed（`PPOConfig.seed + 10000`）の生成器を使います。同じ検証結果なら同じパーティ系列になります。
-- セルフプレイでは同じ保存済みPPOモデルを双方で共有し、両者とも最大スコアの合法行動を選びます。自軍は固定構築、相手はランダム構築のため、勝率が50%になるとは限りません。表示する勝数・勝率は固定構築側から見た値です。
-- PPOは合法行動の最大スコアを選び、学習更新・モデル保存は行いません。
-- エラー記録先は実行別の `logs/evaluation_errors_<UTC日時>_<識別子>.jsonl`。学習と同じタイムアウト・再送上限・ログ保存先の切替を使用します。
-- 短い動作確認は `python evaluate.py --battles 1`（各チーム・各相手1戦、合計10戦）で実行できます。`--battles` はチームと相手の組み合わせごとの対戦数です。
+- PPOエージェント対MaxDamage、および同じモデル同士のSelfplay。形式は `gen9vgc2024regg` です。
+- 双方が `team1.txt`〜`team5.txt` の固定構築を使い、最初に4体を選出します。
+- 異なるチームの10組について、PPO側と相手側のチームを交互に入れ替えます。既定は各組100戦×10組×2種類＝2,000戦です。
+- 各対面方向は50戦ずつです。勝率は常にplayer1のPPO側から集計し、チーム別・対面別に表示します。
+- Selfplayは双方のモデルが同じなので、全体勝率だけではモデルの強さの改善を判断できません。
+- PPOは合法行動の最大スコアを選び、評価中に学習・モデル保存は行いません。
+- `python evaluate.py --model models/turn_reward.pt --battles 100 --seed 42` のように評価するモデルを指定します。
+- エラー・行動・結果は実行別の `logs/evaluation_errors_<UTC日時>_<識別子>` に保存します。`results.json` にはモデルのSHA256も残ります。
+- 短い動作確認は `python evaluate.py --model models/turn_reward.pt --battles 2`（各方向1戦、合計40戦）で実行できます。
 
 ## 注意
 poke-envのバージョンによって、DoubleBattleOrderの生成APIに差分がある場合があります。
 その場合は `action_mapper.py` の `action_to_order()` を調整してください。
 現在は無効行動時に `choose_random_doubles_move()` へフォールバックします。
+
+## ターンごとの補助報酬による追加学習
+
+`python train_turn_reward.py` は、勝敗報酬±1を残し、ダメージ・撃破・失敗・場の効果への小さな報酬と反復取得の制限を追加します。既定は `models/tactical_39000.pt` から5,000戦・20並列で学習し、`models/turn_reward.pt` へ別名保存します。従来の `train_max.py` と `train_reward1.py` は維持します。報酬の内訳、制限、実行・評価・Git共有は [TURN_REWARDS.md](TURN_REWARDS.md) を参照してください。
