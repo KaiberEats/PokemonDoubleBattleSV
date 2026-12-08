@@ -1,0 +1,87 @@
+{
+  "trainer": "train_turn_reward",
+  "load_model": "/scratch/kaitobaba/PokemonDoubleBattleSV/models/turn_reward.pt",
+  "save_model": "/scratch/kaitobaba/PokemonDoubleBattleSV/models/turn_reward_25000.pt",
+  "initial_sha256": "101c76802eb30fdf24b7811a334d111b692136bd38a8c27b1af2c5ecc6c84674",
+  "battles": 20000,
+  "parallel_battles": 20,
+  "seed": 42,
+  "checkpoint_every": 1000,
+  "update_every_episodes": 50,
+  "opponent": "maxdamage",
+  "block_fake_out": false,
+  "opponent_block_fake_out": false,
+  "sampling": "independent uniform learner/opponent teams, same as train_max; mirrors included",
+  "teams": [
+    "team1",
+    "team2",
+    "team3",
+    "team4",
+    "team5"
+  ],
+  "reward": {
+    "enemy_damage_per_max_hp": 0.04,
+    "own_damage_per_max_hp": -0.02,
+    "ally_damage_per_max_hp": -0.12,
+    "enemy_faint_once": 0.08,
+    "own_faint_once": -0.08,
+    "own_heal_per_max_hp": 0.02,
+    "avoidable_failure_once_per_move": -0.01,
+    "enemy_protect_block_once_per_move": -0.003,
+    "turn_limit": 0.2,
+    "positive_battle_budget": 0.5,
+    "negative_battle_budget": 0.5,
+    "enemy_damage_frontier_max_hp_per_pokemon": 1.0,
+    "own_heal_max_hp_per_pokemon": 1.0,
+    "effects": {
+      "tailwind_first_use_max": 0.02,
+      "trick_room_first_use_max": 0.02,
+      "trick_room_harmful_cancel_max": 0.01,
+      "wall_first_use": 0.01,
+      "wall_battle_positive_budget": 0.02,
+      "status_rates": {
+        "slp": 0.01,
+        "frz": 0.01,
+        "par": 0.008,
+        "brn": 0.005,
+        "psn": 0.005,
+        "tox": 0.007
+      },
+      "status_individual_positive_budget": 0.02,
+      "status_battle_positive_budget": 0.04,
+      "stage_per_rank": 0.003,
+      "stage_turn_positive_cap": 0.01,
+      "stage_battle_positive_budget": 0.03,
+      "protect_per_attack": 0.005,
+      "protect_turn_positive_cap": 0.01,
+      "protect_battle_positive_budget": 0.02,
+      "speed_ev_profiles": [
+        [
+          0,
+          0
+        ],
+        [
+          252,
+          252
+        ],
+        [
+          0,
+          252
+        ],
+        [
+          252,
+          0
+        ]
+      ],
+      "speed_priority_assumption": "equal_priority",
+      "weather_terrain_reward": false
+    }
+  },
+  "reward_log": "/scratch/kaitobaba/PokemonDoubleBattleSV/models/turn_reward_25000.rewards.jsonl",
+  "error_log": "/scratch/kaitobaba/PokemonDoubleBattleSV/logs/training_errors_20261208T155435Z_0ca231df.jsonl",
+  "started_at": "2026-12-08T15:54:36.961586+00:00",
+  "completed": true,
+  "output_sha256": "ae5e3db8398f292f76631c7656248a83b171e57def28ba5c832238460233cacb",
+  "completed_battles": 20000,
+  "finished_at": "2026-12-08T17:45:38.139851+00:00"
+}
