@@ -5,10 +5,12 @@ import torch.optim as optim
 from itertools import permutations
 from config import OBS_DIM, LEGACY_OBS_DIM, SPECIES_OBS_DIM, MOVE_HISTORY_OBS_DIM, SPECIES_FEATURE_DIM, ACTION_DIM, PPOConfig
 from config import (PRE_RICH_OBS_DIM, OWN_SET_OFFSET, SET_DIM, TACTICAL_OFFSET,
-                    PRE_TACTICAL_OBS_DIM, PRE_TACTICAL_LEGACY_OBS_DIM)
+                    PRE_TACTICAL_OBS_DIM, PRE_TACTICAL_LEGACY_OBS_DIM,
+                    PRE_SELECTION_OBS_DIM, SELECTION_FORECAST_OFFSET)
 from rich_observation import (HISTORY_DIM, TIMER_DIM, DYNAMIC_MOVE_DIM,
                               LEGACY_DYNAMIC_MOVE_DIM, DYNAMIC_KEEP, DYNAMIC_DUPLICATES)
 from tactical_observation import SELECTION_TACTICAL_DIM, selection_tactical_features
+from selection_forecasts import FEATURE_DIM
 
 
 class SelectionPolicy(nn.Module):
@@ -19,6 +21,7 @@ class SelectionPolicy(nn.Module):
         self.encoder = nn.Sequential(nn.Linear(SPECIES_FEATURE_DIM, hidden_dim), nn.Tanh())
         self.set_encoder = nn.Linear(SET_DIM, hidden_dim, bias=False)
         self.tactical_encoder = nn.Linear(SELECTION_TACTICAL_DIM, hidden_dim, bias=False)
+        self.forecast_encoder = nn.Linear(FEATURE_DIM, hidden_dim, bias=False)
         self.policy = nn.Sequential(nn.Linear(6 * hidden_dim, hidden_dim), nn.Tanh(), nn.Linear(hidden_dim, 1))
         self.value = nn.Sequential(nn.Linear(2 * hidden_dim, hidden_dim), nn.Tanh(), nn.Linear(hidden_dim, 1))
         self.register_buffer("orders", torch.tensor(list(permutations(range(6), 4))), persistent=False)
@@ -28,8 +31,10 @@ class SelectionPolicy(nn.Module):
         encoded = self.encoder(species)
         own_sets = x[:, OWN_SET_OFFSET:OWN_SET_OFFSET + 6 * SET_DIM].reshape(-1, 6, SET_DIM)
         tactical = selection_tactical_features(x[:, TACTICAL_OFFSET:])
+        forecasts = x[:, SELECTION_FORECAST_OFFSET:].reshape(-1, 6, FEATURE_DIM)
         encoded = torch.cat((encoded[:, :6] + torch.tanh(self.set_encoder(own_sets))
-                             + torch.tanh(self.tactical_encoder(tactical)), encoded[:, 6:]), dim=1)
+                             + torch.tanh(self.tactical_encoder(tactical))
+                             + torch.tanh(self.forecast_encoder(forecasts)), encoded[:, 6:]), dim=1)
         present = species[:, :, :1]
         own, opponent = encoded[:, :6], encoded[:, 6:]
         own_pool = (own * present[:, :6]).sum(1) / present[:, :6].sum(1).clamp_min(1)
@@ -221,7 +226,7 @@ class PPOAgent:
             expanded[:, OWN_SET_OFFSET:PRE_TACTICAL_OBS_DIM] = weight[:, old_sets:]
             state['body.0.weight'] = expanded
             print('Loaded earlier model: merged duplicate observations and added tactical inputs with zero weights; further training required.')
-        elif weight.shape[0] == expected.shape[0] and weight.shape[1] in (LEGACY_OBS_DIM, SPECIES_OBS_DIM, MOVE_HISTORY_OBS_DIM, PRE_RICH_OBS_DIM, PRE_TACTICAL_OBS_DIM):
+        elif weight.shape[0] == expected.shape[0] and weight.shape[1] in (LEGACY_OBS_DIM, SPECIES_OBS_DIM, MOVE_HISTORY_OBS_DIM, PRE_RICH_OBS_DIM, PRE_TACTICAL_OBS_DIM, PRE_SELECTION_OBS_DIM):
             expanded = torch.zeros_like(expected)
             expanded[:, :weight.shape[1]] = weight
             state["body.0.weight"] = expanded
@@ -237,5 +242,8 @@ class PPOAgent:
         if 'selection.tactical_encoder.weight' not in state:
             state['selection.tactical_encoder.weight'] = torch.zeros_like(self.net.selection.tactical_encoder.weight)
             print('Loaded earlier selection model: tactical inputs initialized with zero weights; further training required.')
+        if 'selection.forecast_encoder.weight' not in state:
+            state['selection.forecast_encoder.weight'] = torch.zeros_like(self.net.selection.forecast_encoder.weight)
+            print('Loaded earlier selection model: outgoing forecasts initialized with zero weights; further training required.')
         self.net.load_state_dict(state)
         self.net.eval()

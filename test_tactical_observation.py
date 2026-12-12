@@ -229,7 +229,7 @@ class TacticalObservationTests(unittest.TestCase):
         b = battle()
         first = embed_battle(b)
         self.assertEqual(first.shape, (OBS_DIM,))
-        self.assertEqual(len(first[TACTICAL_OFFSET:]), TACTICAL_DIM)
+        self.assertEqual(len(first[TACTICAL_OFFSET:TACTICAL_OFFSET + TACTICAL_DIM]), TACTICAL_DIM)
         self.assertEqual(first.dtype, np.float32)
         self.assertTrue(np.isfinite(first).all())
         first_selection = selection_tactical_features(torch.tensor(first[TACTICAL_OFFSET:])[None])

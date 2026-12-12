@@ -5,6 +5,7 @@ from config import (OBS_DIM, LEGACY_OBS_DIM, SPECIES_FEATURE_DIM,
 from poke_env.data import GenData, to_id_str
 from rich_observation import rich_features
 from tactical_observation import tactical_features, public_teams
+from selection_forecasts import selection_forecast_features
 
 STATUS_LIST = ["brn", "frz", "par", "psn", "slp", "tox", "fnt", None]
 
@@ -306,4 +307,5 @@ def embed_battle(battle, move_history=None, switch_history=None, flow=None, *, o
                            move_history_features(battle, move_history),
                            switch_history_features(battle, switch_history),
                            rich_features(battle, flow),
-                           tactical_features(battle, own_sets=own_sets)]).astype(np.float32)
+                           tactical_features(battle, own_sets=own_sets),
+                           selection_forecast_features(battle, own_sets=own_sets)]).astype(np.float32)

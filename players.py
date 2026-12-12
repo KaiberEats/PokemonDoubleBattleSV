@@ -155,7 +155,7 @@ class PPODoublesPlayer(TrainingDiagnosticsMixin, Player):
         selection = self._selection_decisions.pop(tag, None)
         if selection is not None:
             obs, action, logprob, value, mask = selection
-            self.buffer.add(obs, action, logprob, reward, True, value, mask)
+            self.buffer.add(obs, action, logprob, self.selection_reward(battle, reward), True, value, mask)
 
         self._last_obs.pop(tag, None)
         self._last_action.pop(tag, None)
@@ -167,6 +167,10 @@ class PPODoublesPlayer(TrainingDiagnosticsMixin, Player):
         return 0.0
 
     def result_reward(self, battle, reward):
+        return reward
+
+    def selection_reward(self, battle, reward):
+        """Selection-only feedback; battle actions keep their original rewards."""
         return reward
 
 
