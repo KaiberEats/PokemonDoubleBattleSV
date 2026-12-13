@@ -53,6 +53,7 @@ class ParallelTrainingTests(unittest.IsolatedAsyncioTestCase):
         with patch('train_team.PPODoublesPlayer', side_effect=make_player), \
              patch('train_team.FixedTeamRandomDoublesPlayer', side_effect=make_player), \
              patch('train_team.MaxDamageDoublesPlayer', side_effect=make_player), \
+             patch('train_team.MaxDamageNoChangeDoublesPlayer', side_effect=make_player) as nochange, \
              patch('train_team.run_training_battle', side_effect=battle), \
              patch('train_team.finalize_finished_battles'), \
              patch('train_team.update_and_save', side_effect=update), \
@@ -70,13 +71,14 @@ class ParallelTrainingTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(sizes, [14, 12] if kind == 'selfplay' else [7, 6])
                 self.assertTrue(all(len(p.buffer) == 0 for p in players))
             stopped.assert_awaited_once()
+            self.assertEqual(nochange.call_count, 5 if kind == 'maxdamage_nochange' else 0)
         self.assertEqual(peak, 5)
         self.assertEqual(len(players), 10)
         accounts = [p.kwargs['account_configuration'].username for p in players]
         self.assertEqual(len(set(accounts)), 10)
 
     async def test_five_live_battles_one_shared_update_and_partial_round(self):
-        for kind in ('random', 'maxdamage', 'selfplay'):
+        for kind in ('random', 'maxdamage', 'selfplay', 'maxdamage_nochange'):
             with self.subTest(kind=kind):
                 await self.exercise(kind)
 

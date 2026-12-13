@@ -23,6 +23,12 @@ class OwnSetMetadataTests(unittest.TestCase):
                          result["torkoal"]["ivs"])
         self.assertEqual(6, len(result))
 
+    def test_actual_evs_are_explicit_and_defaults_remain_zero(self):
+        result = own_set_metadata(ConstantTeambuilder("Pikachu\nEVs: 4 HP / 252 SpA / 252 Spe\n- Thunderbolt"))
+        self.assertEqual({"hp":4,"atk":0,"def":0,"spa":252,"spd":0,"spe":252},result["pikachu"]["evs"])
+        defaults = own_set_metadata(ConstantTeambuilder("Pikachu\n- Thunderbolt"))
+        self.assertEqual({stat:0 for stat in ("hp","atk","def","spa","spd","spe")},defaults["pikachu"]["evs"])
+
     def test_fixed_team_five_sassy_porygon2_retains_zero_ivs(self):
         team = ConstantTeambuilder((ROOT / "team5.txt").read_text(encoding="utf-8-sig"))
         result = own_set_metadata(SimpleNamespace(_team=team))

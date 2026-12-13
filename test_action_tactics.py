@@ -261,5 +261,135 @@ class ActionTacticsTests(unittest.TestCase):
         self.assertEqual(feature(record, move_action(0, 1), 0, 'field_loss_risk'), 0)
 
 
+    def test_fully_immune_spread_attack_has_one_move_penalty_and_target_reasons(self):
+        b = battle([mon('armarouge', ('expandingforce',)), mon('indeedeef', ('followme',))],
+                   [mon('chiyu'), mon('incineroar')])
+        b._fields = {'psychicterrain': 1}
+        before = legal_action_mask(b).copy()
+        record = tactics.describe_action_tactics(b)
+        action = move_action(0, 1)
+        self.assertEqual(feature(record, action, 0, 'known_immunity'), .5)
+        self.assertEqual(feature(record, action, 0, 'enemy_damage'), 0)
+        self.assertEqual([row['species'] for row in record['reasons'][(0, action)]],
+                         ['chiyu', 'incineroar'])
+        self.assertEqual([row['reason'] for row in record['reasons'][(0, action)]],
+                         ['known_immunity', 'known_immunity'])
+        self.assertLess(tactics.soft_action_prior(record['features'])[joint(action)], 0)
+        np.testing.assert_array_equal(before, legal_action_mask(b))
+
+    def test_two_fully_immune_attacks_keep_existing_joint_penalty_scale(self):
+        b = battle([mon('armarouge', ('expandingforce',)), mon('indeedeef', ('psychic',))],
+                   [mon('chiyu'), mon('incineroar')])
+        b._fields = {'psychicterrain': 1}
+        record = tactics.describe_action_tactics(b)
+        self.assertEqual(feature(record, move_action(0, 1), move_action(0, 2),
+                                 'known_immunity'), 1.)
+
+    def test_spread_against_only_remaining_immune_enemy_is_penalized(self):
+        b = battle([mon('armarouge', ('expandingforce',)), mon('indeedeef', ('followme',))],
+                   [mon('chienpao'), mon('pikachu')])
+        b._opponent_active_pokemon.pop('p2b')
+        b._fields = {'psychicterrain': 1}
+        record = tactics.describe_action_tactics(b)
+        action = move_action(0, 1)
+        self.assertEqual(feature(record, action, 0, 'known_immunity'), .5)
+        self.assertEqual(len(record['reasons'][(0, action)]), 1)
+
+    def test_mixed_spread_retains_target_immunity_reason_without_whole_move_penalty(self):
+        b = battle([mon('armarouge', ('expandingforce',)), mon('indeedeef', ('followme',))],
+                   [mon('chiyu'), mon('pikachu')])
+        b._fields = {'psychicterrain': 1}
+        memory = NS(facts=lambda _: {}, repeats=lambda *args: True)
+        record = tactics.describe_action_tactics(b, memory=memory)
+        action = move_action(0, 1)
+        self.assertEqual(feature(record, action, 0, 'known_immunity'), 0)
+        self.assertEqual(feature(record, action, 0, 'repeat_immunity'), 0)
+        self.assertGreater(feature(record, action, 0, 'enemy_damage'), 0)
+        self.assertEqual([row['reason'] for row in record['reasons'][(0, action)]],
+                         ['known_immunity', 'damage'])
+
+    def test_immune_ally_does_not_make_useful_enemy_spread_ineffective(self):
+        b = battle([mon('garchomp', ('earthquake',)), mon('tornadus', ('protect',))],
+                   [mon('gholdengo'), mon('ironhands')])
+        memory = NS(facts=lambda _: {}, repeats=lambda *args: True)
+        record = tactics.describe_action_tactics(b, memory=memory)
+        action = move_action(0, 0)
+        self.assertGreater(feature(record, action, 0, 'enemy_damage'), 0)
+        self.assertEqual(feature(record, action, 0, 'ally_damage'), 0)
+        self.assertEqual(feature(record, action, 0, 'known_immunity'), 0)
+        self.assertEqual(feature(record, action, 0, 'repeat_immunity'), 0)
+
+    def test_unknown_enemy_in_spread_is_not_proof_entire_attack_is_immune(self):
+        b = battle([mon('armarouge', ('expandingforce',)), mon('indeedeef', ('followme',))],
+                   [mon('chiyu'), mon('pikachu')])
+        b._fields = {'psychicterrain': 1}
+        def with_unknown(board, attacker, defender, move, **kwargs):
+            if defender.species == 'pikachu':
+                return (NS(fraction=0., supported=False, reasons=('unmodelled',)),) * 4
+            return damage_profiles(board, attacker, defender, move, **kwargs)
+        with patch.object(tactics, 'damage_profiles', side_effect=with_unknown):
+            record = tactics.describe_action_tactics(b)
+        action = move_action(0, 1)
+        self.assertEqual(feature(record, action, 0, 'known_immunity'), 0)
+        self.assertGreater(feature(record, action, 0, 'unsupported'), 0)
+        self.assertEqual(record['reasons'][(0, action)][0]['reason'], 'known_immunity')
+        self.assertTrue(record['reasons'][(0, action)][1]['reason'].startswith('unsupported:'))
+
+    def test_zero_damage_protection_status_and_conditions_are_not_immunity(self):
+        cases = [('hypervoice', True, False, 'known_protect_block'),
+                 ('growl', False, False, 'status'),
+                 ('fakeout', False, True, 'known_condition_failure')]
+        zero = (NS(fraction=0., supported=True, reasons=()),) * 4
+        for name, protected, condition_failed, expected_reason in cases:
+            with self.subTest(move=name):
+                tactics._CACHE.clear()
+                b = battle([mon('pikachu', (name,)), mon('tornadus', ('protect',))],
+                           [mon('pikachu'), mon('ironhands')])
+                if protected:
+                    for member in b.opponent_active_pokemon:
+                        member._effects = {'protect': 1}
+                memory = NS(facts=lambda _: {'slots': [{'fake_out_eligible': not condition_failed}, {}]},
+                            repeats=lambda *args: True)
+                with patch.object(tactics, 'damage_profiles', return_value=zero):
+                    record = tactics.describe_action_tactics(b, memory=memory)
+                action = move_action(0, 1) if condition_failed else move_action(0, 0)
+                self.assertEqual(feature(record, action, 0, 'known_immunity'), 0)
+                self.assertEqual(feature(record, action, 0, 'repeat_immunity'), 0)
+                self.assertTrue(record['reasons'][(0, action)])
+                self.assertTrue(all(row['reason'] == expected_reason
+                                    for row in record['reasons'][(0, action)]))
+
+    def test_spread_repeat_aggregates_without_last_target_overwriting_first(self):
+        b = battle([mon('armarouge', ('expandingforce',)), mon('indeedeef', ('followme',))],
+                   [mon('chiyu'), mon('incineroar')])
+        b._fields = {'psychicterrain': 1}
+        for remembered_species in ('chiyu', 'incineroar'):
+            with self.subTest(remembered=remembered_species):
+                tactics._CACHE.clear()
+                memory = NS(facts=lambda _: {},
+                            repeats=lambda battle, actor, move, target: target.species == remembered_species)
+                record = tactics.describe_action_tactics(b, memory=memory)
+                self.assertEqual(feature(record, move_action(0, 1), 0, 'repeat_immunity'), .5)
+
+    def test_fully_immune_spread_repeat_from_real_public_protocol_memory(self):
+        from decision_memory import DecisionMemory
+        b = battle([mon('armarouge', ('expandingforce',)), mon('indeedeef', ('followme',))],
+                   [mon('chiyu'), mon('incineroar')])
+        b._fields = {'psychicterrain': 1}
+        memory = DecisionMemory()
+        lines = ('|switch|p1a: Armarouge|Armarouge, L50|100/100\n'
+                 '|switch|p1b: Indeedee|Indeedee-F, L50|100/100\n'
+                 '|switch|p2a: Chi-Yu|Chi-Yu, L50|100/100\n'
+                 '|switch|p2b: Incineroar|Incineroar, L50|100/100\n'
+                 '|-fieldstart|move: Psychic Terrain\n|turn|1\n'
+                 '|move|p1a: Armarouge|Expanding Force|p2a: Chi-Yu|[spread]\n'
+                 '|-immune|p2a: Chi-Yu\n|-immune|p2b: Incineroar\n|upkeep\n|turn|2')
+        memory.record([line.split('|') for line in lines.splitlines()])
+        record = tactics.describe_action_tactics(b, memory=memory)
+        action = move_action(0, 1)
+        self.assertEqual(feature(record, action, 0, 'known_immunity'), .5)
+        self.assertEqual(feature(record, action, 0, 'repeat_immunity'), .5)
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -8,6 +8,7 @@ from pathlib import Path
 
 from config import LOCAL_SERVER, TRAIN_FORMAT, PPOConfig
 from max_damage_player import MaxDamageDoublesPlayer
+from maxdamage_nochange import MaxDamageNoChangeDoublesPlayer
 from players import FixedTeamRandomDoublesPlayer, PPODoublesPlayer
 from ppo import PPOAgent, RolloutBuffer
 from team_loader import load_team
@@ -32,7 +33,11 @@ def load_teams():
 async def train_stage(agent, cfg, teams, opponent_type, rng,
                       battles=BATTLES_PER_OPPONENT, *, team_schedule=None, learner_class=None,
                       learner_kwargs=None):
-    if opponent_type not in OPPONENT_TYPES:
+    opponent_classes = {"random": FixedTeamRandomDoublesPlayer,
+                        "maxdamage": MaxDamageDoublesPlayer,
+                        "selfplay": PPODoublesPlayer,
+                        "maxdamage_nochange": MaxDamageNoChangeDoublesPlayer}
+    if opponent_type not in opponent_classes:
         raise ValueError(f"Unknown opponent type: {opponent_type}")
     if battles <= 0:
         return
@@ -60,9 +65,7 @@ async def train_stage(agent, cfg, teams, opponent_type, rng,
     common = dict(error_recorder=recorder, battle_format=TRAIN_FORMAT,
                   server_configuration=LOCAL_SERVER, max_concurrent_battles=1)
     try:
-        opponent_class = {"random": FixedTeamRandomDoublesPlayer,
-                          "maxdamage": MaxDamageDoublesPlayer,
-                          "selfplay": PPODoublesPlayer}[opponent_type]
+        opponent_class = opponent_classes[opponent_type]
         extra = dict(ppo_agent=agent, training=True) if opponent_type == "selfplay" else {}
         for worker_id in range(min(parallel, battles, cfg.update_every_episodes)):
             learner = (learner_class or PPODoublesPlayer)(

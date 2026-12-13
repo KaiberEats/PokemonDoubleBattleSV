@@ -13,6 +13,7 @@ from action_mapper import (
     team_preview_order_from_action,
 )
 from ppo import RolloutBuffer
+from strategy_history import observed_outcomes
 from training_errors import TrainingDiagnosticsMixin
 from performance_timing import TIMINGS
 from action_rules import FakeOutTracker
@@ -37,6 +38,9 @@ class PPODoublesPlayer(TrainingDiagnosticsMixin, Player):
         self.block_fake_out = block_fake_out
         self._fake_out_trackers = {}
         self._decision_memories = {}
+        self._last_decision_context = {}
+        self._outcome_targets = {}
+        self._final_outcomes = {}
 
     async def _handle_battle_message(self, split_messages):
         tag = split_messages[0][0].lstrip(">")
@@ -61,7 +65,21 @@ class PPODoublesPlayer(TrainingDiagnosticsMixin, Player):
             return await super()._handle_battle_message(split_messages)
         finally:
             battle = self.battles.get(tag)
+            if battle is not None and getattr(self, "training", False):
+                self._refresh_outcome_targets(battle, final=battle.finished)
+                # The final normal action has no rollout entry until the
+                # trainer calls finalize_battle after this protocol handler.
+                # Retain three labels and its context, not the whole replay.
+                context = getattr(self, "_last_decision_context", {}).get(tag)
+                if battle.finished and context and not context[1] and tag in self._last_obs:
+                    flow = getattr(self, "_battle_flows", {}).get(tag)
+                    values, mask = observed_outcomes(flow, context[0], battle.player_role, final=True)
+                    if not hasattr(self, "_final_outcomes"):
+                        self._final_outcomes = {}
+                    self._final_outcomes[tag] = (context, values, mask)
             if battle is not None and battle.finished:
+                getattr(self, "_last_decision_context", {}).pop(tag, None)
+                getattr(self, "_outcome_targets", {}).pop(tag, None)
                 self._move_histories.pop(tag, None)
                 self._switch_histories.pop(tag, None)
                 self._battle_flows.pop(tag, None)
@@ -97,6 +115,7 @@ class PPODoublesPlayer(TrainingDiagnosticsMixin, Player):
         #print("after ppo act", flush=True)
 
         if self.training and battle.battle_tag in self._last_obs:
+            previous_index = len(self.buffer)
             self.buffer.add(
                 self._last_obs[battle.battle_tag],
                 self._last_action[battle.battle_tag],
@@ -106,7 +125,25 @@ class PPODoublesPlayer(TrainingDiagnosticsMixin, Player):
                 self._last_value[battle.battle_tag],
                 self._last_action_mask[battle.battle_tag],
             )
+            self._link_outcome_target(battle, previous_index)
 
+        if not hasattr(self, "_last_decision_context"):
+            self._last_decision_context = {}
+        request = getattr(battle, "last_request", None) or getattr(battle, "_last_request", None) or {}
+        forced = bool(any(getattr(battle, "force_switch", ()) or ()) or any(request.get("forceSwitch", ())))
+        self._last_decision_context[battle.battle_tag] = (int(battle.turn), forced)
+        if self.training:
+            if not forced:
+                # A rejected normal choice may already have a saved transition.
+                # Its retry is the only decision whose eventual outcome is known.
+                pending = getattr(self, "_outcome_targets", {}).get(battle.battle_tag, {})
+                superseded = pending.pop(int(battle.turn), None)
+                if superseded is not None:
+                    old_buffer, old_index = superseded
+                    if 0 <= old_index < len(old_buffer.aux_masks):
+                        old_buffer.aux_targets[old_index] = old_buffer.aux_targets[old_index] * 0.
+                        old_buffer.aux_masks[old_index] = old_buffer.aux_masks[old_index] * 0.
+            self._refresh_outcome_targets(battle)
         self._last_obs[battle.battle_tag] = obs
         self._last_action[battle.battle_tag] = action
         self._last_logprob[battle.battle_tag] = logprob
@@ -136,6 +173,36 @@ class PPODoublesPlayer(TrainingDiagnosticsMixin, Player):
                             own_sets=own_set_metadata(self),
                             decision_memory=getattr(self, "_decision_memories", {}).get(tag))
 
+    def _link_outcome_target(self, battle, index):
+        context = getattr(self, "_last_decision_context", {}).get(battle.battle_tag)
+        cached = getattr(self, "_final_outcomes", {}).get(battle.battle_tag)
+        if context is None and cached is not None:
+            context = cached[0]
+        if context is None or context[1] or not isinstance(self.buffer, RolloutBuffer):
+            return
+        if not hasattr(self, "_outcome_targets"):
+            self._outcome_targets = {}
+        self._outcome_targets.setdefault(battle.battle_tag, {})[context[0]] = (self.buffer, index)
+
+    def _refresh_outcome_targets(self, battle, *, final=False):
+        tag = battle.battle_tag
+        flow = getattr(self, "_battle_flows", {}).get(tag)
+        pending = getattr(self, "_outcome_targets", {}).get(tag, {})
+        cached = getattr(self, "_final_outcomes", {}).get(tag)
+        for turn, (buffer, index) in list(pending.items()):
+            if flow is None and cached is not None and cached[0][0] == turn:
+                values, mask = cached[1], cached[2]
+            else:
+                values, mask = observed_outcomes(flow, turn, getattr(battle, "player_role", None), final=final)
+            if not mask.any() and not final:
+                continue
+            if 0 <= index < len(buffer.aux_targets):
+                buffer.aux_targets[index] = values
+                buffer.aux_masks[index] = mask
+            pending.pop(turn, None)
+        if not pending:
+            getattr(self, "_outcome_targets", {}).pop(tag, None)
+
     def finalize_battle(self, battle):
         """
         battle終了後に呼ぶ。
@@ -149,6 +216,7 @@ class PPODoublesPlayer(TrainingDiagnosticsMixin, Player):
 
         tag = battle.battle_tag
         if tag not in self._last_obs and tag not in self._selection_decisions:
+            getattr(self, "_final_outcomes", {}).pop(tag, None)
             return
 
         if getattr(battle, "won", False):
@@ -161,10 +229,13 @@ class PPODoublesPlayer(TrainingDiagnosticsMixin, Player):
         reward = self.result_reward(battle, reward)
 
         if tag in self._last_obs:
+            previous_index = len(self.buffer)
             self.buffer.add(
                 self._last_obs[tag], self._last_action[tag], self._last_logprob[tag],
                 reward + self.transition_reward(battle), True, self._last_value[tag], self._last_action_mask[tag],
             )
+            self._link_outcome_target(battle, previous_index)
+            self._refresh_outcome_targets(battle, final=True)
         # Selection is a separate one-step episode: its tuple of species receives
         # the match result directly, without discounting over battle move turns.
         selection = self._selection_decisions.pop(tag, None)
@@ -177,6 +248,9 @@ class PPODoublesPlayer(TrainingDiagnosticsMixin, Player):
         self._last_logprob.pop(tag, None)
         self._last_value.pop(tag, None)
         self._last_action_mask.pop(tag, None)
+        getattr(self, "_last_decision_context", {}).pop(tag, None)
+        getattr(self, "_outcome_targets", {}).pop(tag, None)
+        getattr(self, "_final_outcomes", {}).pop(tag, None)
 
     def transition_reward(self, battle):
         return 0.0

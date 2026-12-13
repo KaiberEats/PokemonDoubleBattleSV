@@ -258,6 +258,7 @@ def describe_action_tactics(battle, *, memory=None, own_sets=None):
             spread_count = len(enemy_targets) + len(ally_targets) if spread else 1
             diagnostics = []
             unsupported = []
+            immune_targets, repeated_immune_targets = [], []
             for target_slot in enemy_targets:
                 values, supported, reason = damage(slot, move, 'opponent', target_slot, spread_count)
                 if condition_failure:
@@ -268,8 +269,8 @@ def describe_action_tactics(battle, *, memory=None, own_sets=None):
                     supported=bool(supported), damage=tuple(map(float, values))))
                 if is_damage:
                     unsupported.append(not supported)
-                    if not spread and supported and not values.any() and _alive(opposing[target_slot]) and not condition_failure:
-                        simple[slot, action, 6] = 1.
+                    known_immune = False
+                    if supported and not values.any() and _alive(opposing[target_slot]) and not condition_failure:
                         priority_blocked = priority > 0 and (
                             'psychicterrain' in _ids(_get(board, 'fields', {}))
                             or any(_id(_get(enemy, 'ability')) in {'armortail', 'queenlymajesty', 'dazzling'}
@@ -277,20 +278,29 @@ def describe_action_tactics(battle, *, memory=None, own_sets=None):
                         protected = 'protect' in _ids(_get(opposing[target_slot], 'effects', {}))
                         if move_id == 'endeavor' or priority_blocked:
                             diagnostics[-1]['reason'] = 'known_condition_failure'
-                            simple[slot, action, 6] = 0.
                         elif protected:
                             diagnostics[-1]['reason'] = 'known_protect_block'
-                            simple[slot, action, 6] = 0.
                         else:
                             diagnostics[-1]['reason'] = 'known_immunity'
-                    if memory is not None:
+                            known_immune = True
+                    immune_targets.append(known_immune)
+                    repeated = False
+                    if known_immune and memory is not None:
                         try:
-                            simple[slot, action, 7] = float(memory.repeats(battle, own_original[slot], move_id, enemy_original[target_slot]))
+                            repeated = bool(memory.repeats(battle, own_original[slot], move_id, enemy_original[target_slot]))
                         except (AttributeError, TypeError, ValueError, KeyError):
                             pass
+                    repeated_immune_targets.append(repeated)
                     before[slot, action, target_slot] = _before(board, own[slot], opposing[target_slot], priority, ordinary_priority[target_slot])
                     if setup_priority[target_slot] is not None:
                         before_setup[slot, action, target_slot] = _before(board, own[slot], opposing[target_slot], priority, setup_priority[target_slot])
+            # A spread attack can remain useful when another target is immune.
+            # Classify each actual target above, but penalize the whole move only
+            # when every current enemy target is a supported, known immunity.
+            # Allied immunities neither cancel nor create this enemy penalty.
+            if immune_targets and all(immune_targets):
+                simple[slot, action, 6] = 1.
+                simple[slot, action, 7] = float(any(repeated_immune_targets))
             for target_slot in ally_targets:
                 values, supported, reason = damage(slot, move, 'own', target_slot, spread_count)
                 helpful = move_id == 'pollenpuff'

@@ -7,11 +7,14 @@ from config import OBS_DIM, LEGACY_OBS_DIM, SPECIES_OBS_DIM, MOVE_HISTORY_OBS_DI
 from config import (PRE_RICH_OBS_DIM, OWN_SET_OFFSET, SET_DIM, TACTICAL_OFFSET,
                     PRE_TACTICAL_OBS_DIM, PRE_TACTICAL_LEGACY_OBS_DIM,
                     PRE_SELECTION_OBS_DIM, SELECTION_FORECAST_OFFSET,
-                    PRE_ACTION_TACTICS_OBS_DIM, ACTION_TACTICS_OFFSET)
+                    PRE_ACTION_TACTICS_OBS_DIM, ACTION_TACTICS_OFFSET,
+                    PRE_STRATEGY_OBS_DIM, SELECTION_ROLE_OFFSET, STRATEGY_OFFSET,
+                    HISTORY_SEQUENCE_OFFSET)
 from rich_observation import (HISTORY_DIM, TIMER_DIM, DYNAMIC_MOVE_DIM,
                               LEGACY_DYNAMIC_MOVE_DIM, DYNAMIC_KEEP, DYNAMIC_DUPLICATES)
 from tactical_observation import SELECTION_TACTICAL_DIM, selection_tactical_features
-from selection_forecasts import FEATURE_DIM
+from selection_forecasts import FEATURE_DIM, ROLE_FEATURE_DIM
+from strategy_history import HISTORY_STEPS, HISTORY_WIDTH, AUXILIARY_DIM
 from action_tactics import (FEATURE_DIM as ACTION_FEATURE_DIM, PRIOR_WEIGHTS, MAX_PRIOR_ABS)
 
 
@@ -24,6 +27,10 @@ class SelectionPolicy(nn.Module):
         self.set_encoder = nn.Linear(SET_DIM, hidden_dim, bias=False)
         self.tactical_encoder = nn.Linear(SELECTION_TACTICAL_DIM, hidden_dim, bias=False)
         self.forecast_encoder = nn.Linear(FEATURE_DIM, hidden_dim, bias=False)
+        self.lead_role_encoder = nn.Linear(ROLE_FEATURE_DIM // 2, hidden_dim, bias=False)
+        self.bench_role_encoder = nn.Linear(ROLE_FEATURE_DIM // 2, hidden_dim, bias=False)
+        nn.init.zeros_(self.lead_role_encoder.weight)
+        nn.init.zeros_(self.bench_role_encoder.weight)
         self.policy = nn.Sequential(nn.Linear(6 * hidden_dim, hidden_dim), nn.Tanh(), nn.Linear(hidden_dim, 1))
         self.value = nn.Sequential(nn.Linear(2 * hidden_dim, hidden_dim), nn.Tanh(), nn.Linear(hidden_dim, 1))
         self.register_buffer("orders", torch.tensor(list(permutations(range(6), 4))), persistent=False)
@@ -39,10 +46,14 @@ class SelectionPolicy(nn.Module):
                              + torch.tanh(self.forecast_encoder(forecasts)), encoded[:, 6:]), dim=1)
         present = species[:, :, :1]
         own, opponent = encoded[:, :6], encoded[:, 6:]
-        own_pool = (own * present[:, :6]).sum(1) / present[:, :6].sum(1).clamp_min(1)
+        roles = x[:, SELECTION_ROLE_OFFSET:STRATEGY_OFFSET].reshape(-1, 6, ROLE_FEATURE_DIM)
+        lead = torch.tanh(self.lead_role_encoder(roles[:, :, :ROLE_FEATURE_DIM // 2]))
+        bench = torch.tanh(self.bench_role_encoder(roles[:, :, ROLE_FEATURE_DIM // 2:]))
+        own_pool = ((own + .5 * (lead + bench)) * present[:, :6]).sum(1) / present[:, :6].sum(1).clamp_min(1)
         opponent_pool = (opponent * present[:, 6:]).sum(1) / present[:, 6:].sum(1).clamp_min(1)
         context = torch.cat((own_pool, opponent_pool), dim=-1)
-        candidates = own[:, self.orders].flatten(2)
+        candidate_roles = torch.cat((lead[:, self.orders[:, :2]], bench[:, self.orders[:, 2:]]), dim=2)
+        candidates = (own[:, self.orders] + candidate_roles).flatten(2)
         inputs = torch.cat((candidates, context[:, None].expand(-1, len(self.orders), -1)), dim=-1)
         scores = self.policy(inputs).squeeze(-1)
         # Small teams use permutations of their actual size in action_mapper.
@@ -58,52 +69,78 @@ class SelectionPolicy(nn.Module):
                 orders = torch.tensor(list(permutations(range(size), size)), device=x.device)
                 # Pad with a masked (absent) species embedding to retain four roles.
                 padded = own[rows, size:size+1].unsqueeze(1).expand(-1, len(orders), 4-size, -1)
-                picked = torch.cat((own[rows][:, orders], padded), dim=2).flatten(2)
+                role_picks = torch.cat((lead[rows][:, orders[:, :min(size, 2)]],
+                                        bench[rows][:, orders[:, min(size, 2):]]), dim=2)
+                picked = torch.cat((own[rows][:, orders] + role_picks, padded), dim=2).flatten(2)
                 small_inputs = torch.cat((picked, context[rows, None].expand(-1, len(orders), -1)), dim=-1)
                 logits[rows, :len(orders)] = self.policy(small_inputs).squeeze(-1)
         return logits, self.value(context).squeeze(-1)
 
 class ActorCritic(nn.Module):
-    def __init__(self, obs_dim=OBS_DIM, action_dim=ACTION_DIM, hidden_dim=256, tactics_strength=1.0):
+    def __init__(self, obs_dim=OBS_DIM, action_dim=ACTION_DIM, hidden_dim=256,
+                 tactics_strength=1.0, history_strength=1.0, strategy_strength=1.0):
         super().__init__()
-        self.body = nn.Sequential(
-            nn.Linear(obs_dim, hidden_dim),
-            nn.Tanh(),
-            nn.Linear(hidden_dim, hidden_dim),
-            nn.Tanh(),
-        )
+        self.body = nn.Sequential(nn.Linear(obs_dim, hidden_dim), nn.Tanh(),
+                                  nn.Linear(hidden_dim, hidden_dim), nn.Tanh())
         self.pi = nn.Linear(hidden_dim, action_dim)
         self.v = nn.Linear(hidden_dim, 1)
         self.selection = SelectionPolicy(hidden_dim) if obs_dim == OBS_DIM else None
         self.tactics_strength = float(tactics_strength)
-        if not np.isfinite(self.tactics_strength) or self.tactics_strength < 0:
-            raise ValueError("tactics_strength must be finite and nonnegative")
+        self.history_strength = float(history_strength)
+        self.strategy_strength = float(strategy_strength)
+        for strength in (self.tactics_strength, self.history_strength, self.strategy_strength):
+            if not np.isfinite(strength) or strength < 0:
+                raise ValueError("feature strengths must be finite and nonnegative")
         self.tactics = nn.Linear(ACTION_FEATURE_DIM, 1, bias=False) if obs_dim == OBS_DIM else None
+        self.history_gru = nn.GRU(HISTORY_WIDTH, 32, batch_first=True) if obs_dim == OBS_DIM else None
+        self.history_projection = nn.Linear(32, hidden_dim, bias=False) if obs_dim == OBS_DIM else None
+        self.aux_action = nn.Embedding(action_dim, hidden_dim)
+        self.aux_head = nn.Linear(hidden_dim, AUXILIARY_DIM)
         if self.tactics is not None:
             nn.init.zeros_(self.tactics.weight)
+            nn.init.zeros_(self.history_projection.weight)
         self.register_buffer("tactics_prior", torch.tensor(PRIOR_WEIGHTS, dtype=torch.float32), persistent=False)
 
-    def forward(self, x):
+    def _forward(self, x):
         body_input = x
-        if self.tactics is not None and self.tactics_strength == 0:
+        if self.tactics is not None:
             body_input = x.clone()
-            body_input[:, ACTION_TACTICS_OFFSET:] = 0
+            # The sequence reaches the policy through the GRU, not twice through
+            # an additional flat copy of its tokens.
+            body_input[:, HISTORY_SEQUENCE_OFFSET:] = 0.
+            if self.tactics_strength == 0:
+                body_input[:, ACTION_TACTICS_OFFSET:PRE_STRATEGY_OBS_DIM] = 0.
+            body_input[:, SELECTION_ROLE_OFFSET:HISTORY_SEQUENCE_OFFSET] *= self.strategy_strength
         h = self.body(body_input)
+        if self.history_gru is not None and self.history_strength:
+            sequence = x[:, HISTORY_SEQUENCE_OFFSET:].reshape(-1, HISTORY_STEPS, HISTORY_WIDTH)
+            lengths = (sequence[:, :, 0] > .5).sum(1)
+            if lengths.any():
+                output, _ = self.history_gru(sequence)
+                last = output[torch.arange(len(x), device=x.device), (lengths - 1).clamp_min(0)]
+                h = h + self.history_strength * self.history_projection(last) * (lengths > 0)[:, None]
         logits, value = self.pi(h), self.v(h).squeeze(-1)
         if self.tactics is not None and self.tactics_strength:
-            candidates = x[:, ACTION_TACTICS_OFFSET:].reshape(-1, ACTION_DIM, ACTION_FEATURE_DIM)
+            candidates = x[:, ACTION_TACTICS_OFFSET:PRE_STRATEGY_OBS_DIM].reshape(-1, ACTION_DIM, ACTION_FEATURE_DIM)
             candidates = torch.nan_to_num(candidates, nan=0., posinf=2., neginf=0.)
             bias = (candidates * self.tactics_prior).sum(-1) + self.tactics(candidates).squeeze(-1)
             logits = logits + self.tactics_strength * bias.clamp(-MAX_PRIOR_ABS, MAX_PRIOR_ABS)
         if self.selection is not None:
-            preview = x[:, LEGACY_OBS_DIM] > 0.5
+            preview = x[:, LEGACY_OBS_DIM] > .5
             if preview.any():
-                selection_logits, selection_value = self.selection(x[preview])
-                logits = logits.clone()
-                value = value.clone()
-                logits[preview] = selection_logits
-                value[preview] = selection_value
+                selection_logits, selection_value = self.selection(body_input[preview])
+                logits, value = logits.clone(), value.clone()
+                logits[preview], value[preview] = selection_logits, selection_value
+        return logits, value, h
+
+    def forward(self, x):
+        logits, value, _ = self._forward(x)
         return logits, value
+
+    def forward_with_aux(self, x, actions):
+        logits, value, h = self._forward(x)
+        predictions = self.aux_head(torch.tanh(h + self.aux_action(actions)))
+        return logits, value, predictions
 
 class RolloutBuffer:
     def __init__(self):
@@ -114,8 +151,10 @@ class RolloutBuffer:
         self.dones = []
         self.values = []
         self.action_masks = []
+        self.aux_targets = []
+        self.aux_masks = []
 
-    def add(self, obs, action, logprob, reward, done, value, action_mask):
+    def add(self, obs, action, logprob, reward, done, value, action_mask, *, aux_targets=None, aux_masks=None):
         self.obs.append(obs)
         self.actions.append(action)
         self.logprobs.append(logprob)
@@ -123,6 +162,8 @@ class RolloutBuffer:
         self.dones.append(done)
         self.values.append(value)
         self.action_masks.append(action_mask)
+        self.aux_targets.append(np.zeros(AUXILIARY_DIM, dtype=np.float32) if aux_targets is None else np.asarray(aux_targets, dtype=np.float32))
+        self.aux_masks.append(np.zeros(AUXILIARY_DIM, dtype=np.float32) if aux_masks is None else np.asarray(aux_masks, dtype=np.float32))
 
     def clear(self):
         self.__init__()
@@ -135,6 +176,8 @@ class RolloutBuffer:
         self.dones.extend(other.dones)
         self.values.extend(other.values)
         self.action_masks.extend(other.action_masks)
+        self.aux_targets.extend(other.aux_targets)
+        self.aux_masks.extend(other.aux_masks)
 
     def __len__(self):
         return len(self.obs)
@@ -146,7 +189,7 @@ class PPOAgent:
         np.random.seed(cfg.seed)
 
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-        self.net = ActorCritic(hidden_dim=cfg.hidden_dim, tactics_strength=getattr(cfg, 'action_tactics_strength', 1.0)).to(self.device)
+        self.net = ActorCritic(hidden_dim=cfg.hidden_dim, tactics_strength=getattr(cfg, 'action_tactics_strength', 1.0), history_strength=getattr(cfg, 'history_strength', 1.0), strategy_strength=getattr(cfg, 'strategy_strength', 1.0)).to(self.device)
         self.opt = optim.Adam(self.net.parameters(), lr=cfg.lr)
 
     @torch.no_grad()
@@ -198,8 +241,12 @@ class PPOAgent:
         else:
             adv = adv - adv.mean()
 
+        targets = torch.tensor(np.asarray(buf.aux_targets), dtype=torch.float32, device=self.device)
+        known = torch.tensor(np.asarray(buf.aux_masks), dtype=torch.float32, device=self.device)
+        coefficient = float(getattr(self.cfg, 'auxiliary_coef', .05))
+        self.last_update_metrics = {'auxiliary_labels': int(known.sum().item()), 'auxiliary_loss': 0.}
         for _ in range(self.cfg.epochs):
-            logits, values = self.net(obs)
+            logits, values, predictions = self.net.forward_with_aux(obs, actions)
             logits = torch.nan_to_num(logits, nan=0.0, posinf=1e6, neginf=-1e6)
             logits = logits.masked_fill(~action_masks, -1e9)
             values = torch.nan_to_num(values, nan=0.0, posinf=1e6, neginf=-1e6)
@@ -213,7 +260,11 @@ class PPOAgent:
             policy_loss = -torch.min(pg1, pg2).mean()
             value_loss = ((returns - values) ** 2).mean()
 
-            loss = policy_loss + self.cfg.value_coef * value_loss - self.cfg.entropy_coef * entropy
+            auxiliary_loss = (nn.functional.binary_cross_entropy_with_logits(predictions, targets, reduction='none') * known).sum() / known.sum().clamp_min(1.)
+            loss = policy_loss + self.cfg.value_coef * value_loss - self.cfg.entropy_coef * entropy + coefficient * auxiliary_loss
+            self.last_update_metrics = dict(auxiliary_labels=int(known.sum().item()),
+                auxiliary_loss=float(auxiliary_loss.detach().item()), policy_loss=float(policy_loss.detach().item()),
+                value_loss=float(value_loss.detach().item()), entropy=float(entropy.detach().item()))
 
             self.opt.zero_grad()
             loss.backward()
@@ -244,7 +295,7 @@ class PPOAgent:
             expanded[:, OWN_SET_OFFSET:PRE_TACTICAL_OBS_DIM] = weight[:, old_sets:]
             state['body.0.weight'] = expanded
             print('Loaded earlier model: merged duplicate observations and added tactical inputs with zero weights; further training required.')
-        elif weight.shape[0] == expected.shape[0] and weight.shape[1] in (LEGACY_OBS_DIM, SPECIES_OBS_DIM, MOVE_HISTORY_OBS_DIM, PRE_RICH_OBS_DIM, PRE_TACTICAL_OBS_DIM, PRE_SELECTION_OBS_DIM, PRE_ACTION_TACTICS_OBS_DIM):
+        elif weight.shape[0] == expected.shape[0] and weight.shape[1] in (LEGACY_OBS_DIM, SPECIES_OBS_DIM, MOVE_HISTORY_OBS_DIM, PRE_RICH_OBS_DIM, PRE_TACTICAL_OBS_DIM, PRE_SELECTION_OBS_DIM, PRE_ACTION_TACTICS_OBS_DIM, PRE_STRATEGY_OBS_DIM):
             expanded = torch.zeros_like(expected)
             expanded[:, :weight.shape[1]] = weight
             state["body.0.weight"] = expanded
@@ -266,5 +317,11 @@ class PPOAgent:
         if "tactics.weight" not in state:
             state["tactics.weight"] = torch.zeros_like(self.net.tactics.weight)
             print("Loaded earlier model: action tactics use the configured soft prior; learned correction initialized to zero.")
+        current = self.net.state_dict()
+        added = ('selection.lead_role_encoder.', 'selection.bench_role_encoder.',
+                 'history_gru.', 'history_projection.', 'aux_action.', 'aux_head.')
+        for key, value in current.items():
+            if key not in state and key.startswith(added):
+                state[key] = torch.zeros_like(value) if key.startswith(('selection.lead_role_encoder.', 'selection.bench_role_encoder.', 'history_projection.')) else value
         self.net.load_state_dict(state)
         self.net.eval()

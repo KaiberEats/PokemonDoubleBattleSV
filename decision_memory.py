@@ -25,10 +25,18 @@ _STALL = frozenset(("protect", "detect", "endure", "kingsshield",
 # successful use raises the counter for a later Protect/Detect/Endure.
 _STALL_COUNTER = _STALL | frozenset(("wideguard", "quickguard"))
 _REDIRECT = frozenset(("followme", "ragepowder", "spotlight"))
+_IMMUNITY_SIDE_CONDITIONS = frozenset(("safeguard", "mist", "wideguard",
+                                       "quickguard", "craftyshield", "matblock"))
 _CONTEXT = frozenset(("detailschange", "-formechange", "-terastallize",
                       "-ability", "-endability", "-item", "-enditem",
                       "-fieldstart", "-fieldend", "-sidestart", "-sideend",
                       "-start", "-end", "-transform"))
+
+
+# Public third-party auras can alter another participant's immunity.
+_GLOBAL_ABILITIES = frozenset(("neutralizinggas", "queenlymajesty", "armortail",
+                              "dazzling", "cloudnine", "airlock",
+                              "primordialsea", "desolateland", "deltastream"))
 
 
 class DecisionMemory:
@@ -46,9 +54,33 @@ class DecisionMemory:
         self._temporary_context = set()
         self._ended = False
 
-    def _context_changed(self):
+    def _context_changed(self, actors=(), *, target_side=None,
+                         global_immunity=False):
+        """Refresh caches separately from scoped immunity dependencies.
+
+        A public-board revision alone does not invalidate an exact outcome.
+        Participants, global context and the target side can invalidate it.
+        """
         self.board_revision += 1
-        self._immune.clear()
+        if global_immunity:
+            self._immune.clear()
+            return
+        affected = {actor for actor in actors if actor is not None}
+        for key in list(self._immune):
+            actor, _move, target = key
+            if (actor in affected or target in affected
+                    or (target_side and target.startswith(target_side + ":"))):
+                self._immune.pop(key, None)
+
+    def _global_ability(self, actor):
+        return self._actors.get(actor, {}).get("ability") in _GLOBAL_ABILITIES
+
+    def _expire_single_turn_context(self):
+        if self._redirect or self._temporary_context:
+            self._context_changed(actor for actor, _effect_id
+                                  in self._temporary_context)
+        self._redirect.clear()
+        self._temporary_context.clear()
 
     def _ident(self, ident):
         text = str(ident or "")
@@ -107,9 +139,13 @@ class DecisionMemory:
             # Re-delivered switch messages do not create another entry.
             if old.get("species") == species:
                 return
-        self._context_changed()
+        self._context_changed((current, key),
+                              global_immunity=self._global_ability(current))
         if current:
-            self._redirect.pop(role, None)
+            if self._redirect.get(role) == current:
+                self._redirect.pop(role, None)
+            self._temporary_context = {row for row in self._temporary_context
+                                       if row[0] != current}
         # Species Clause bounds identities naturally; cap old public identities
         # as a further guard against malformed/very long protocol streams.
         if key not in self._actors and len(self._actors) >= 32:
@@ -171,10 +207,7 @@ class DecisionMemory:
                 if new_turn < self.turn:
                     continue
                 if new_turn > self.turn:
-                    if self._redirect or self._temporary_context:
-                        self._context_changed()
-                    self._redirect.clear()
-                    self._temporary_context.clear()
+                    self._expire_single_turn_context()
                     self._move = None
                     for data in self._actors.values():
                         last = data["last_guard_turn"]
@@ -192,8 +225,12 @@ class DecisionMemory:
                 slot = str(msg[2])[:3]
                 if key and self._slots.get(slot) == key:
                     self._slots.pop(slot, None)
-                    self._redirect.pop(slot[:2], None)
-                    self._context_changed()
+                    if self._redirect.get(slot[:2]) == key:
+                        self._redirect.pop(slot[:2], None)
+                    self._context_changed((key,),
+                                          global_immunity=self._global_ability(key))
+                    self._temporary_context = {row for row in self._temporary_context
+                                               if row[0] != key}
                 continue
             if event == "swap" and len(msg) > 3:
                 slot = str(msg[2])[:3]
@@ -209,10 +246,29 @@ class DecisionMemory:
                 key = self._ident(msg[2])
                 if key:
                     self._actors[key]["species"] = _id(msg[3].split(",")[0])
-                self._context_changed()
+                self._context_changed((key,))
                 continue
             if event in _CONTEXT:
-                self._context_changed()
+                key = self._ident(msg[2]) if len(msg) > 2 else None
+                effect = _effect(msg[3]) if len(msg) > 3 else ""
+                if event in ("-fieldstart", "-fieldend"):
+                    self._context_changed(global_immunity=True)
+                elif event in ("-sidestart", "-sideend"):
+                    role = str(msg[2])[:2] if len(msg) > 2 else None
+                    affected_side = role if role in ("p1", "p2") and effect in _IMMUNITY_SIDE_CONDITIONS else None
+                    self._context_changed(target_side=affected_side)
+                elif event in ("-start", "-end") and effect in _REDIRECT:
+                    self._context_changed()
+                    if event == "-end" and key and self._redirect.get(key[:2]) == key:
+                        self._redirect.pop(key[:2], None)
+                else:
+                    global_change = self._global_ability(key)
+                    if event in ("-ability", "-endability") and key:
+                        global_change = global_change or effect in _GLOBAL_ABILITIES
+                        self._actors[key]["ability"] = effect if event == "-ability" else None
+                    self._context_changed((key,), global_immunity=global_change)
+                    if event == "-end" and key:
+                        self._temporary_context.discard((key, effect))
                 if event in ("detailschange", "-formechange") and len(msg) > 3:
                     key = self._ident(msg[2])
                     if key:
@@ -223,7 +279,7 @@ class DecisionMemory:
                 continue
             if event == "-weather":
                 if "[upkeep]" not in msg:
-                    self._context_changed()
+                    self._context_changed(global_immunity=True)
                 continue
             if event == "move" and len(msg) > 3:
                 actor = self._ident(msg[2])
@@ -256,7 +312,7 @@ class DecisionMemory:
                             data["last_guard_turn"] = self.turn
                     if effect == "roost":
                         self._temporary_context.add((actor, effect))
-                        self._context_changed()
+                        self._context_changed((actor,))
                     if effect in _REDIRECT:
                         if self._redirect.get(actor[:2]) != actor:
                             self._context_changed()
@@ -267,13 +323,31 @@ class DecisionMemory:
             if event == "-activate" and len(msg) > 3:
                 effect = _effect(msg[3])
                 if str(msg[3]).startswith(("ability:", "item:")):
-                    self._context_changed()
+                    actor = self._ident(msg[2])
+                    # Activation reveals an existing source; it does not by
+                    # itself replace a participant's ability or held item.
+                    global_change = (effect in _GLOBAL_ABILITIES
+                                     and self._actors.get(actor, {}).get("ability") != effect)
+                    if actor and str(msg[3]).startswith("ability:"):
+                        self._actors[actor]["ability"] = effect
+                    self._context_changed(global_immunity=global_change)
                 if effect in ("lightningrod", "stormdrain") or effect in _REDIRECT:
                     actor = self._ident(msg[2])
                     self._row("redirection", actor=actor,
                               move=self._move[1] if self._move else None,
                               target=actor, reason=msg[3])
                 continue
+            if event in ("-status", "-curestatus") and len(msg) > 2:
+                self._context_changed((self._ident(msg[2]),))
+            elif event == "-cureteam" and len(msg) > 2:
+                role = str(msg[2])[:2]
+                self._context_changed(key for key in self._actors
+                                      if key.startswith(role + ":"))
+            elif event in ("-boost", "-unboost", "-setboost", "-clearboost",
+                           "-clearallboost", "-clearpositiveboost",
+                           "-clearnegativeboost", "-invertboost", "-copyboost",
+                           "-swapboost"):
+                self._context_changed()
             outcomes = {"-immune": "immune", "-fail": "fail", "-miss": "miss",
                         "-damage": "damage", "-heal": "heal",
                         "-status": "status", "-boost": "boost"}
@@ -281,10 +355,7 @@ class DecisionMemory:
                 self._outcome(msg, outcomes[event])
             elif event == "upkeep":
                 self._move = None
-                if self._redirect or self._temporary_context:
-                    self._context_changed()
-                self._redirect.clear()
-                self._temporary_context.clear()
+                self._expire_single_turn_context()
             elif event in ("win", "tie"):
                 self._ended = True
                 self._move = None
@@ -323,7 +394,6 @@ class DecisionMemory:
         target_id = self._resolve(battle, target)
         move_id = _id(getattr(move, "id", move))
         row = self._immune.get((actor_id, move_id, target_id))
-        return bool(row and row["board_revision"] == self.board_revision
-                    and row["turn"] <= turn
+        return bool(row and row["turn"] <= turn
                     and actor_id in self._slots.values()
                     and target_id in self._slots.values())

@@ -7,9 +7,10 @@ import numpy as np
 
 from action_mapper import legal_action_mask
 from action_tactics import FEATURE_DIM, FEATURE_NAMES, _CACHE
-from config import ACTION_TACTICS_OFFSET, OBS_DIM
+from config import ACTION_TACTICS_OFFSET, PRE_STRATEGY_OBS_DIM, OBS_DIM
+from poke_env.environment import Field
 from players import PPODoublesPlayer
-from test_action_tactics import battle, joint, move_action
+from test_action_tactics import battle, joint, move_action, mon
 from training_errors import TrainingDiagnosticsMixin
 
 
@@ -35,7 +36,7 @@ def player_for(b):
 
 
 def candidates(observation):
-    return observation[ACTION_TACTICS_OFFSET:].reshape(729, FEATURE_DIM)
+    return observation[ACTION_TACTICS_OFFSET:PRE_STRATEGY_OBS_DIM].reshape(729, FEATURE_DIM)
 
 
 class ActionTacticsPlayerIntegrationTests(unittest.IsolatedAsyncioTestCase):
@@ -80,6 +81,38 @@ class ActionTacticsPlayerIntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(candidates(observed)[action, repeat], .5)
         self.assertEqual(candidates(observed)[fake_action, fake_out], .5)
         self.assertIn(self.battle.battle_tag, self.player._decision_memories)
+
+    async def test_follow_me_expiry_preserves_real_player_spread_immunity_memory(self):
+        self.battle = battle(
+            [mon("armarouge", ("expandingforce", "armorcannon")),
+             mon("indeedeef", ("followme",))],
+            [mon("chiyu"), mon("incineroar")])
+        self.battle._turn = 1
+        self.battle._fields = {Field.PSYCHIC_TERRAIN: 1}
+        self.player = player_for(self.battle)
+        await self.record_public(
+            "|switch|p1a: Armarouge|Armarouge, L50|100/100\n"
+            "|switch|p1b: Indeedee|Indeedee-F, L50|100/100\n"
+            "|switch|p2a: Chi-Yu|Chi-Yu, L50|100/100\n"
+            "|switch|p2b: Incineroar|Incineroar, L50|100/100\n|turn|1")
+        targets = self.battle.get_possible_showdown_targets(
+            self.battle.available_moves[0][0], self.battle.active_pokemon[0])
+        action = joint(move_action(0, targets[0]), move_action(0, 0))
+        initial = self.player._observation(self.battle)
+        self.assertEqual(initial.shape, (OBS_DIM,))
+        self.assertEqual(candidates(initial)[action, FEATURE_NAMES.index("known_immunity")], .5)
+        self.assertEqual(candidates(initial)[action, FEATURE_NAMES.index("repeat_immunity")], 0.)
+        await self.record_public(
+            "|move|p1b: Indeedee|Follow Me|p1b: Indeedee\n"
+            "|-singleturn|p1b: Indeedee|move: Follow Me\n"
+            "|move|p1a: Armarouge|Expanding Force|p2a: Chi-Yu\n"
+            "|-immune|p2a: Chi-Yu\n|-immune|p2b: Incineroar\n|upkeep\n|turn|2")
+        self.battle._turn = 2
+        observed = self.player._observation(self.battle)
+        self.assertEqual(observed.shape, (OBS_DIM,))
+        self.assertTrue(np.isfinite(observed).all())
+        self.assertEqual(candidates(observed)[action, FEATURE_NAMES.index("repeat_immunity")], .5)
+        self.assertTrue(legal_action_mask(self.battle)[action])
 
     async def test_real_choose_move_sends_exact_targets_and_retains_soft_penalized_choices(self):
         await self.record_public(INITIAL + "\n" + IMMUNE)

@@ -199,5 +199,101 @@ class SelectionForecastTests(unittest.TestCase):
         self.assertEqual(own_snapshot[3:5], ('assaultvest', 'quarkdrive'))
 
 
+    def test_intimidate_entry_reactions_blockers_and_two_sources(self):
+        setter = forecasts._mon('landorustherian', 50, ability='intimidate')
+        cases = {'': {'atk': -1}, 'defiant': {'atk': 1},
+                 'competitive': {'atk': -1, 'spa': 2},
+                 'clearbody': {}, 'innerfocus': {}, 'oblivious': {},
+                 'owntempo': {}, 'scrappy': {}, 'guarddog': {'atk': 1}}
+        for ability, expected in cases.items():
+            with self.subTest(ability=ability):
+                original = forecasts._mon('pikachu', 50, ability=ability)
+                own, _ = forecasts._entry_intimidate((original,), (setter,))
+                self.assertEqual(own[0].boosts, expected)
+                self.assertEqual(original.boosts, {})
+        own, _ = forecasts._entry_intimidate(
+            (forecasts._mon('pikachu', 50, ability='competitive'),), (setter, setter))
+        self.assertEqual(own[0].boosts, {'atk': -2, 'spa': 4})
+        own, _ = forecasts._entry_intimidate(
+            (forecasts._mon('pikachu', 50, ability='defiant', item='clearamulet'),), (setter,))
+        self.assertEqual(own[0].boosts, {})
+
+    def test_only_actual_possible_enemy_leads_apply_public_intimidate(self):
+        b = preview([mon('garchomp', ('dragonclaw',)), mon('clefairy', ('protect',))],
+                    [mon('landorustherian'), mon('pikachu'), mon('incineroar'), mon('pelipper')])
+        original = forecasts._entry_intimidate
+        entries = []
+        def capture(pair, enemies):
+            own, opposing = original(pair, enemies)
+            entries.append((tuple(member.species for member in opposing), own[0].boosts.get('atk', 0)))
+            return own, opposing
+        with patch.object(forecasts, '_entry_intimidate', side_effect=capture):
+            forecasts.describe_selection(b)
+        self.assertEqual(len(entries), 6)
+        self.assertTrue(all(len(pair) == 2 for pair, _ in entries))
+        self.assertTrue(all(stage == (-1 if 'landorustherian' in pair else 0)
+                            for pair, stage in entries))
+        # Incineroar's hidden ability cannot be assumed from its preview object.
+        self.assertEqual(forecasts._opponent('incineroar', 50).ability, '')
+        self.assertEqual(forecasts._opponent('landorustherian', 50).ability, 'intimidate')
+
+    def test_entry_intimidate_changes_lead_pressure_without_changing_neutral_features(self):
+        b = preview([mon('garchomp', ('dragonclaw',)), mon('clefairy', ('protect',))],
+                    [mon('landorustherian'), mon('pikachu')])
+        actual = forecasts.describe_selection(b)
+        forecasts._describe_cached.cache_clear()
+        with patch.object(forecasts, '_entry_intimidate', side_effect=lambda own, foe: (own, foe)):
+            baseline = forecasts.describe_selection(b)
+        self.assertLess(actual['lead'][0, 1], baseline['lead'][0, 1])
+        np.testing.assert_array_equal(actual['features'], baseline['features'])
+
+    def test_own_intimidate_reduces_public_physical_entry_threat(self):
+        self.usage['pokemon']['garchomp'] = {'moves': [{'id': 'dragonclaw'}]}
+        own = [mon('arcanine', ('protect',), ability='intimidate'),
+               mon('blissey', ('seismictoss',))]
+        opposing = [mon('garchomp'), mon('pikachu')]
+        actual = forecasts.describe_selection(preview(own, opposing))
+        own[0].ability = ''
+        baseline = forecasts.describe_selection(preview(own, opposing))
+        self.assertGreater(actual['role_features'][1, 3], baseline['role_features'][1, 3])
+        np.testing.assert_array_equal(actual['defense'], baseline['defense'])
+
+    def test_role_features_are_bounded_distinct_and_follow_own_slot_order(self):
+        own = [mon('pelipper', ('hydropump',), ability='drizzle'),
+               mon('ironhands', ('wildcharge',)), mon('garchomp', ('earthpower',))]
+        opposing = [mon('pelipper'), mon('gholdengo')]
+        b = preview(own, opposing)
+        record = forecasts.describe_selection(b)
+        roles = record['role_features']
+        self.assertEqual(roles.shape, (6, forecasts.ROLE_FEATURE_DIM))
+        self.assertEqual(forecasts.SELECTION_ROLE_DIM, 48)
+        self.assertTrue(np.isfinite(roles).all())
+        self.assertTrue(((roles >= 0) & (roles <= 1)).all())
+        self.assertFalse(roles[3:].any())
+        self.assertFalse(np.array_equal(roles[:, :4], roles[:, 4:]))
+        permutation = [2, 0, 1]
+        reordered = forecasts.describe_selection(preview([own[i] for i in permutation], opposing))
+        np.testing.assert_allclose(reordered['role_features'][:3], roles[permutation])
+        encoded = forecasts.selection_role_features(b)
+        self.assertEqual(encoded.shape, (48,))
+        encoded[:] = 0
+        self.assertTrue(roles.any())
+        with self.assertRaises(ValueError):
+            roles.setflags(write=True)
+        b.teampreview = False
+        self.assertFalse(forecasts.selection_role_features(b).any())
+
+    def test_lead_pair_forecasts_share_equivalent_entry_damage_work(self):
+        own = [mon(name, ('tackle',)) for name in
+               ('pikachu', 'raichu', 'snorlax', 'garchomp', 'gyarados', 'incineroar')]
+        opposing = [mon(name) for name in
+                    ('pelipper', 'arcanine', 'garchomp', 'tyranitar', 'rillaboom', 'gastrodon')]
+        # No historical threats: count only outgoing lead damage work.
+        self.usage['pokemon'].clear()
+        with patch.object(forecasts, 'damage_profiles', wraps=forecasts.damage_profiles) as prediction:
+            forecasts.describe_selection(preview(own, opposing))
+        self.assertLess(prediction.call_count, 120)
+
+
 if __name__ == '__main__':
     unittest.main()

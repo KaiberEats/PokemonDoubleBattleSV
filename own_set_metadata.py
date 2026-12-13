@@ -13,7 +13,7 @@ _STATS = ("hp", "atk", "def", "spa", "spd", "spe")
 
 
 def own_set_metadata(player_or_teambuilder) -> dict:
-    """Return own species -> explicit nature and six IVs, preserving zero IVs.
+    """Return own species -> explicit nature, six IVs and EVs, preserving zeros.
 
     An actual ConstantTeambuilder can be passed directly. Otherwise only the
     supplied object's _team attribute is consulted, and only an actual constant
@@ -48,5 +48,17 @@ def own_set_metadata(player_or_teambuilder) -> dict:
             explicit_ivs[stat] = value
         if len(explicit_ivs) != 6:
             continue
-        result[to_id_str(species)] = {"nature": nature.strip(), "ivs": explicit_ivs}
+        evs = member.evs
+        if not isinstance(evs, (list, tuple)) or len(evs) < 6:
+            continue
+        explicit_evs = {}
+        for stat in _STATS:
+            value = evs[STATS_TO_IDX[stat]]
+            if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 252:
+                break
+            explicit_evs[stat] = value
+        if len(explicit_evs) != 6 or sum(explicit_evs.values()) > 510:
+            continue
+        result[to_id_str(species)] = {"nature": nature.strip(), "ivs": explicit_ivs,
+                                      "evs": explicit_evs}
     return result

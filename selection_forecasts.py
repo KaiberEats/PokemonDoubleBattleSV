@@ -9,8 +9,8 @@ The shared damage engine is an approximation. Lead values average uniformly
 over public opposing lead pairs, using same-priority speed comparisons, not a
 game solver. Only setters in the evaluated own lead pair establish weather or
 terrain. Trick Room/Tailwind are prospective support, never already active.
-Entry Intimidate, opponent weather wars, redirection and setup success are not
-fully simulated. These bounded heuristics supplement, not replace, wins.
+Entry Intimidate is evaluated for each public opposing lead pair; opposing
+weather wars, redirection and setup success are not fully simulated. These bounded heuristics supplement, not replace, wins.
 """
 from functools import lru_cache
 from itertools import combinations
@@ -26,6 +26,13 @@ from tactical_observation import _get, _known_set, load_move_usage
 
 FEATURE_DIM = 120  # four moves x six targets x (four HP fractions + support)
 FORECAST_DIM = 6 * FEATURE_DIM
+ROLE_FEATURE_VERSION = "selection_entry_roles_v1"
+ROLE_FEATURE_NAMES = ('lead_pressure_mean', 'lead_pressure_best',
+                      'lead_synergy_best', 'lead_entry_resilience',
+                      'bench_attack_coverage', 'bench_defense_response',
+                      'bench_complementary_coverage', 'bench_speed_advantage')
+ROLE_FEATURE_DIM = len(ROLE_FEATURE_NAMES)
+SELECTION_ROLE_DIM = 6 * ROLE_FEATURE_DIM
 _STATS = ('hp', 'atk', 'def', 'spa', 'spd', 'spe')
 _WEATHER = {'drizzle': 'raindance', 'drought': 'sunnyday',
             'sandstream': 'sandstorm', 'snowwarning': 'snow'}
@@ -124,6 +131,61 @@ def _entry_board(pair):
         return None
     weather, terrain = field_of(_WEATHER), field_of(_TERRAIN)
     return _board(pair, weather=weather, fields=(terrain,) if terrain else ())
+
+
+
+# Gen 9 abilities known on our own sheet, or the opponent species' only
+# possible ability. Unknown opposing abilities/items are never filled in.
+_INTIMIDATE_IMMUNE = {'clearbody', 'whitesmoke', 'fullmetalbody', 'innerfocus',
+                      'oblivious', 'owntempo', 'scrappy'}
+
+
+def _entry_intimidate(pair, enemies):
+    """Clone only the actually hypothesized leads and apply entry stat changes.
+
+    Both sides enter with zero stages. Defiant/Competitive trigger after an
+    actual drop; blocking the drop does not award a reaction boost. No bench
+    intimidator, unknown opposing ability or unknown opposing item is used.
+    """
+    own = tuple(NS(**{**vars(mon), 'boosts': dict(mon.boosts)}) for mon in pair)
+    opposing = tuple(NS(**{**vars(mon), 'boosts': dict(mon.boosts)}) for mon in enemies)
+
+    def change(mon, stat, delta):
+        mon.boosts[stat] = max(-6, min(6, mon.boosts.get(stat, 0) + delta))
+
+    def lower(target, source, *, reflected=False):
+        ability = target.ability
+        if ability in _INTIMIDATE_IMMUNE or target.item == 'clearamulet':
+            return
+        if ability == 'mirrorarmor' and not reflected:
+            lower(source, target, reflected=True)
+            return
+        if ability in {'contrary', 'guarddog'}:
+            change(target, 'atk', 1)
+            return
+        change(target, 'atk', -2 if ability == 'simple' else -1)
+        if ability == 'defiant':
+            change(target, 'atk', 2)
+        elif ability == 'competitive':
+            change(target, 'spa', 2)
+        elif ability == 'rattled':
+            change(target, 'spe', 1)
+        if target.item == 'adrenalineorb':
+            # One held Orb can activate only once even against two setters.
+            change(target, 'spe', 1)
+            target.item = ''
+
+    for sources, targets in ((own, opposing), (opposing, own)):
+        for source in sources:
+            if source.ability == 'intimidate':
+                for target in targets:
+                    lower(target, source)
+    return own, opposing
+
+
+def _forecast_stamp(mon):
+    return (mon.species, mon.level, mon.item, mon.ability, mon.nature,
+            tuple(sorted(mon.ivs.items())), tuple(sorted(mon.boosts.items())))
 
 
 def _damaging(move):
@@ -247,57 +309,97 @@ def _describe_cached(own_snapshot, opponent_snapshot, threats):
     enemy_pairs = list(combinations(range(len(opposing)), 2))
     if len(opposing) == 1:
         enemy_pairs = [(0,)]
+    # Reuse forecasts across enemy pairs with identical relevant entry states.
+    # A six-member preview has 15 possible lead pairs, but it never applies all
+    # six Intimidates at once. Target-independent ability auras form part of
+    # the key; no other lead's unselected species is an active Pokemon.
+    lead_cache = {}
+    lead_resilience = [[] for _ in own]
+
+    def lead_fractions(board, attacker, target, move, **kwargs):
+        key = (tuple(sorted(board.weather)), tuple(sorted(board.fields)),
+               tuple(sorted(mon.ability for mon in board.active_pokemon)),
+               tuple(sorted(mon.ability for mon in board.opponent_active_pokemon)),
+               _forecast_stamp(attacker), _forecast_stamp(target), move.id,
+               tuple(sorted(kwargs.items())))
+        if key not in lead_cache:
+            lead_cache[key] = _fractions(board, attacker, target, move, **kwargs)
+        return lead_cache[key]
+
     for i, k in combinations(range(len(own)), 2):
         pair = (own[i], own[k])
-        board = _entry_board(pair)
-        pair_damage = []
-        collateral = []
-        priorities = []
-        for attacker_index, mon in enumerate(pair):
-            partner = pair[1 - attacker_index]
-            move_values, move_collateral, move_priority_values = [], [], []
-            for move in mon.moves:
-                if not _damaging(move):
-                    continue
-                spread = is_spread_move(board, mon, move)
-                row = [_robust(*_fractions(board, mon, target, move, spread=spread)) for target in opposing]
-                target_kind = _id(_get(move, 'deduced_target', _get(move, 'target', '')))
-                hurts_partner = spread and target_kind in ('alladjacent', 'all')
-                ally = _fractions(board, mon, partner, move, spread=True, ally=True) if hurts_partner else (np.zeros(4), True)
-                move_values.append((row, spread))
-                move_collateral.append(float(np.max(ally[0])))
-                move_priority_values.append(move_priority(board, mon, move))
-            pair_damage.append(move_values)
-            collateral.append(move_collateral)
-            priorities.append(move_priority_values)
         scores = []
         for enemies in enemy_pairs:
-            members = [opposing[j] for j in enemies]
+            entry_pair, members = _entry_intimidate(pair, [opposing[j] for j in enemies])
+            board = _entry_board(entry_pair)
+            board.opponent_active_pokemon = list(members)
+            entry_threats = []
+            for mon in entry_pair:
+                threat = 0.
+                threat_known = False
+                for enemy_index, enemy in zip(enemies, members):
+                    for move_id in threats[enemy_index]:
+                        move = _move(move_id)
+                        if move is None or not _damaging(move):
+                            continue
+                        values, supported = lead_fractions(board, enemy, mon, move,
+                            incoming=True, spread=is_spread_move(board, enemy, move, attacker_side='opponent'))
+                        if supported:
+                            threat_known = True
+                            threat = max(threat, float(np.max(values)))
+                entry_threats.append(threat)
+                own_index = (i, k)[len(entry_threats) - 1]
+                lead_resilience[own_index].append(max(0., 1. - threat) if threat_known else 0.)
             pressure = []
-            for member_index, own_index in enumerate((i, k)):
+            for member_index, mon in enumerate(entry_pair):
+                partner = entry_pair[1 - member_index]
                 best = 0.
-                for move_index, (row, spread) in enumerate(pair_damage[member_index]):
+                for move in mon.moves:
+                    if not _damaging(move):
+                        continue
+                    spread = is_spread_move(board, mon, move)
+                    row = [_robust(*lead_fractions(board, mon, target, move, spread=spread))
+                           for target in members]
+                    target_kind = _id(_get(move, 'deduced_target', _get(move, 'target', '')))
+                    hurts_partner = spread and target_kind in ('alladjacent', 'all')
+                    ally = lead_fractions(board, mon, partner, move, spread=True, ally=True) if hurts_partner else (np.zeros(4), True)
                     # A spread attack contributes enemy total minus friendly
                     # damage. Single-target attacks choose one enemy only.
-                    damage = sum(row[j] for j in enemies) if spread else max(row[j] for j in enemies)
-                    net = max(0., damage - collateral[member_index][move_index]) / len(enemies)
-                    speed = _speed_advantage(board, pair[member_index], members)
-                    # Priority helps only the chosen attacking move. Enemy
-                    # priority is unknown; this is an explicit approximation.
-                    if priorities[member_index][move_index] > 0:
+                    damage = sum(row) if spread else max(row, default=0.)
+                    net = max(0., damage - float(np.max(ally[0]))) / len(enemies)
+                    speed = _speed_advantage(board, mon, members)
+                    if move_priority(board, mon, move) > 0:
                         speed = max(speed, .75)
-                    threat = max((incoming[own_index, j] for j in enemies), default=0.)
-                    risk = min(1., threat) * (1. - speed)
+                    risk = min(1., entry_threats[member_index]) * (1. - speed)
                     best = max(best, net * (1. - .5 * risk))
                 pressure.append(best)
-            # Missing attacking information does not create a free survival
-            # bonus; risk only discounts useful offensive pressure.
             scores.append(min(1., sum(pressure)))
         pair_score = float(np.mean(scores)) if scores else 0.
         lead[i, k] = lead[k, i] = pair_score
         pair_synergy = _pair_synergy(pair, opposing, attack[[i, k]])
         synergy[i, k] = synergy[k, i] = pair_synergy
-    arrays = dict(features=features, attack=attack, defense=defense, lead=lead, synergy=synergy)
+    roles = np.zeros((6, ROLE_FEATURE_DIM), dtype=np.float32)
+    for i, mon in enumerate(own):
+        if not mon.base_stats:
+            continue
+        partners = [j for j in range(len(own)) if j != i]
+        if partners:
+            roles[i, 0] = float(lead[i, partners].mean())
+            roles[i, 1] = float(lead[i, partners].max())
+            roles[i, 2] = float(synergy[i, partners].max())
+        roles[i, 3] = float(np.mean(lead_resilience[i])) if lead_resilience[i] else 0.
+        if opposing:
+            roles[i, 4] = float(attack[i, :len(opposing)].mean())
+            roles[i, 5] = float(defense[i, :len(opposing)].mean())
+            # A bench candidate adds coverage where another selected member
+            # cannot respond. This is complementarity, not an assumed switch.
+            if partners:
+                gains = [np.maximum(0., attack[i, :len(opposing)] - attack[j, :len(opposing)]).mean()
+                         for j in partners]
+                roles[i, 6] = float(np.mean(gains))
+            roles[i, 7] = _speed_advantage(neutral, mon, opposing)
+    arrays = dict(features=features, attack=attack, defense=defense, lead=lead,
+                  synergy=synergy, role_features=roles)
     # Cache consumers cannot corrupt another simultaneous battle's snapshot.
     for name, value in arrays.items():
         # A bytes-backed array cannot be made writable again via setflags().
@@ -310,7 +412,9 @@ def _describe_cached(own_snapshot, opponent_snapshot, threats):
         'assumptions': ('preview_species_level_only_opponent', 'full_hp',
             'own_known_set_only', 'four_ev_profiles', 'historical_possession_not_action_probability',
             'unknown_opponent_items_and_nonunique_abilities', 'uniform_enemy_lead_pairs',
-            'own_lead_setters_only', 'approximate_equal_priority_speed_order')})
+            'own_lead_weather_terrain_setters_only', 'public_lead_pair_intimidate_reactions',
+            'unknown_opponent_ability_not_assumed', 'approximate_equal_priority_speed_order',
+            'role_features_are_hypotheses_not_switch_or_win_probabilities')})
 
 
 def describe_selection(battle, *, own_sets=None):
@@ -336,3 +440,15 @@ def selection_forecast_features(battle, own_sets=None):
     if not bool(_get(battle, 'teampreview', False)):
         return np.zeros(FORECAST_DIM, dtype=np.float32)
     return encode_selection_forecasts(describe_selection(battle, own_sets=own_sets))
+
+
+def selection_role_features(battle, own_sets=None):
+    """Eight bounded role values per own slot; first four lead, last four bench.
+
+    Own-team order is identical to selection_forecast_features. Bench values
+    describe neutral coverage/complementarity, not an assumed entry board.
+    """
+    if not bool(_get(battle, 'teampreview', False)):
+        return np.zeros(SELECTION_ROLE_DIM, dtype=np.float32)
+    return np.asarray(describe_selection(battle, own_sets=own_sets)['role_features'],
+                      dtype=np.float32).reshape(SELECTION_ROLE_DIM).copy()

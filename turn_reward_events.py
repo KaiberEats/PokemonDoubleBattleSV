@@ -133,6 +133,7 @@ class _Move:
     protect_block: bool = False
     ally_damage: dict[str, float] = field(default_factory=lambda: defaultdict(float))
     ally_hits: dict[str, list[_AllyHit]] = field(default_factory=lambda: defaultdict(list))
+    audit: list[dict] = field(default_factory=list)
 
 
 class TurnRewardLedger:
@@ -143,9 +144,22 @@ class TurnRewardLedger:
     Positive and negative budgets are spent independently and never replenished.
     """
 
-    def __init__(self, role: str, effect_tracker: Any = None):
+    def __init__(self, role: str, effect_tracker: Any = None, *, failure_reserve: float = 0.0):
         if role not in {"p1", "p2"}:
             raise ValueError("role must be 'p1' or 'p2'")
+        failure_reserve = float(failure_reserve)
+        if not math.isfinite(failure_reserve) or not 0 <= failure_reserve <= REWARD_CONFIG["negative_battle_budget"]:
+            raise ValueError("failure_reserve must be finite and within the negative battle budget")
+        self.failure_reserve = failure_reserve
+        self.normal_negative_spent = 0.0
+        self.failure_negative_spent = 0.0
+        self._decisions = {}
+        self._entry_turns = {}
+        self._species = {}
+        self._public_types = {}
+        self._public_status = {}
+        self._failure_seen = defaultdict(int)
+        self._failure_audit = []
         self.role = role
         self.other = "p2" if role == "p1" else "p1"
         if effect_tracker is None:
@@ -204,11 +218,31 @@ class TurnRewardLedger:
                     self._counts["beneficial_ally_hit_exempted"] += 1
                 else:
                     self._add("damage_ally", REWARD_CONFIG["ally_damage_per_max_hp"] * hit.amount)
+        self._counts["own_moves"] += 1
+        component = None
         if not move.enemy_success and not move.unavoidable:
-            if move.protect_block:
-                self._add("protect_blocked", REWARD_CONFIG["enemy_protect_block_once_per_move"])
-            elif move.failures:
-                self._add("avoidable_failure", REWARD_CONFIG["avoidable_failure_once_per_move"])
+            if move.protect_block and self.failure_reserve == 0:
+                component = "protect_blocked"
+            elif not move.protect_block and move.failures:
+                if self.failure_reserve == 0 or any(row["avoidable"] for row in move.audit):
+                    component = "avoidable_failure"
+        assigned = False
+        for row in move.audit:
+            eligible = (row["classification"] == "opponent_protection" if component == "protect_blocked"
+                        else row["avoidable"] or (self.failure_reserve == 0 and row.get("legacy_candidate", False)))
+            if component and eligible and not assigned:
+                value = REWARD_CONFIG["enemy_protect_block_once_per_move" if component == "protect_blocked"
+                                      else "avoidable_failure_once_per_move"]
+                row["raw"] = value
+                row["component"] = component
+                self._add(component, value)
+                assigned = True
+            else:
+                row["skip_reason"] = ("partial_enemy_success" if move.enemy_success else
+                                      "random_or_target_changed" if move.unavoidable else
+                                      "per_move_once" if assigned and eligible else
+                                      "not_demonstrably_avoidable")
+            self._failure_audit.append(row)
 
     def _damage_source(self, msg: list[str], key: str) -> tuple[str | None, str]:
         """Return a confirmed source side and attribution category."""
@@ -336,6 +370,50 @@ class TurnRewardLedger:
                 if increase > 0 and (from_id in _BENEFICIAL_TRIGGERS or hit.triggers):
                     hit.positive_boost = True
 
+    def register_decision(self, turn, action_id, decision_type="normal"):
+        """Freeze only information available when a normal action was selected.
+
+        Forced replacement decisions never replace that turn's normal recipient.
+        A retry of the normal request updates the action ID and snapshot.
+        """
+        if decision_type == "normal":
+            self._decisions[int(turn)] = dict(turn=int(turn), action_id=int(action_id),
+                decision_type=decision_type, known_abilities=dict(self._known_abilities),
+                entry_turns=dict(self._entry_turns), status=dict(self._public_status),
+                public_types=dict(self._public_types),
+                side_conditions={side: sorted(values) for side, values in
+                                 getattr(self.effects, "side_conditions", {}).items()})
+
+    def _audit_event(self, move, classification, target=None, reason="", *, avoidable=False,
+                     legacy_candidate=False):
+        target = target or move.target
+        if any(row["classification"] == classification and row["target"] == target
+               and row["known_reason"] == reason for row in move.audit):
+            return
+        repeat_key = (move.actor, move.move, target, classification)
+        previous = self._failure_seen[repeat_key]
+        self._failure_seen[repeat_key] += 1
+        move.audit.append(dict(turn=self.turn, actor=move.actor, move=move.move,
+            target=target, classification=classification, known_reason=str(reason),
+            avoidable=bool(avoidable), legacy_candidate=bool(legacy_candidate),
+            repeated=previous > 0, occurrence=previous + 1,
+            repeat_scope="same_actor_move_actual_target_and_classification_in_battle",
+            raw=0.0, paid=0.0, skipped_cap=0.0, component=None,
+            applied=False, recipient=None))
+
+    def _known_type_immunity(self, move, target, public_types=None):
+        try:
+            from poke_env.data import GenData
+            from poke_env.environment import PokemonType
+            data = GenData.from_gen(9)
+            attack = getattr(PokemonType, data.moves[move]["type"].upper())
+            kinds = (self._public_types if public_types is None else public_types)[target]
+            first = getattr(PokemonType, kinds[0].upper())
+            second = getattr(PokemonType, kinds[1].upper()) if len(kinds) > 1 else None
+            return attack.damage_multiplier(first, second, type_chart=data.type_chart) == 0
+        except (ImportError, KeyError, AttributeError, TypeError, ValueError):
+            return False
+
     def _failure(self, msg: list[str]) -> None:
         move = self._move
         if move is None or _side(move.actor) != self.role or len(msg) < 3:
@@ -343,30 +421,57 @@ class TurnRewardLedger:
         key, event = _key(msg[2]), msg[1]
         if key is None:
             return
-        # Explicit residual causes (e.g. poison immunity after Toxic Spikes) do
-        # not belong to a preceding action's target selection.
         from_text = _marker(msg, "[from]")
+        decision = self._decisions.get(self.turn)
+        knowledge = decision["known_abilities"] if decision and self.failure_reserve else self._known_abilities
         if event == "-activate":
             effect = _id(msg[3].split(":", 1)[-1]) if len(msg) > 3 else ""
             if effect in _PROTECT and _side(key) == self.other:
                 move.protect_block = True
+                self._audit_event(move, "opponent_protection", key, effect)
             return
-        if from_text:
-            # A previously revealed immunity ability is knowable at selection;
-            # first revelations and residual weather/status immunities are not.
-            ability = _id(from_text.split(":", 1)[-1])
-            if (event != "-immune" or not from_text.lower().startswith("ability:")
-                    or self._known_abilities.get(key) != ability):
-                return
         if event == "-immune":
-            if (key != move.target or _side(key) != self.other or not _single_target(move.move)
-                    or move.target_slot in self._switched_slots or key in self._switched_mons):
+            if from_text and not from_text.lower().startswith("ability:"):
+                self._audit_event(move, "residual_or_unattributed", key, from_text)
                 return
-            move.failures.add(event)
-        elif event == "-fail":
-            # Targetless/cancelled actions are not represented by a failed
-            # target.  Only the action user or declared target can qualify.
-            if key in {move.actor, move.target} and move.move not in _PROTECT:
+            if (key != move.target or _side(key) != self.other
+                    or move.target_slot in self._switched_slots or key in self._switched_mons):
+                self._audit_event(move, "target_replaced_or_redirected", key,
+                                  "actual target or slot changed after selection")
+                return
+            ability = _id(from_text.split(":", 1)[-1]) if from_text else None
+            if ability and knowledge.get(key) != ability:
+                self._audit_event(move, "first_hidden_ability", key, ability)
+                return
+            if not _single_target(move.move):
+                self._audit_event(move, "spread_or_non_single_target", key,
+                                  "single-target failure reward policy")
+                return
+            types = decision["public_types"] if decision and self.failure_reserve else self._public_types
+            known = bool(ability or self._known_type_immunity(move.move, key, types))
+            self._audit_event(move, "known_ability_immunity" if ability else
+                              "known_type_immunity" if known else "unexplained_immunity", key,
+                              ability or "public type immunity" if known else "immunity source not identified",
+                              avoidable=known, legacy_candidate=True)
+            # The legacy policy penalized bare single-target immune messages.
+            # The reserved policy requires an identifiable public cause.
+            if known or self.failure_reserve == 0:
+                move.failures.add(event)
+        elif event == "-fail" and key in {move.actor, move.target}:
+            if move.move in _PROTECT:
+                self._audit_event(move, "random_protect_failure", move.actor,
+                                  "consecutive protection is probabilistic")
+                return
+            entries = decision["entry_turns"] if decision else self._entry_turns
+            sides = decision["side_conditions"] if decision else getattr(self.effects, "side_conditions", {})
+            known = (move.move == "fakeout" and entries.get(move.actor, self.turn - 1) + 1 != self.turn
+                     or move.move == "tailwind" and "tailwind" in sides.get(self.role, ()))
+            # Sucker Punch, Thunderclap, etc. depend on an unknown opponent
+            # choice. An unqualified -fail alone does not prove a bad decision.
+            self._audit_event(move, "known_condition_failure" if known else "unresolved_condition_failure",
+                              move.target or move.actor, move.move,
+                              avoidable=bool(known), legacy_candidate=not bool(from_text))
+            if not from_text:
                 move.failures.add(event)
 
     def _observe_ability(self, msg: list[str]) -> None:
@@ -427,6 +532,19 @@ class TurnRewardLedger:
                         if key:
                             self._switched_mons.add(key)
                     self._baseline(msg[2], msg[4])
+                    if key:
+                        self._entry_turns[key] = self.turn
+                        self._species[key] = _id(msg[3].split(",", 1)[0])
+                        try:
+                            from poke_env.data import GenData
+                            self._public_types[key] = tuple(GenData.from_gen(9).pokedex[self._species[key]]["types"])
+                        except (ImportError, KeyError, AttributeError, TypeError):
+                            self._public_types.pop(key, None)
+                elif event == "cant" and len(msg) > 3 and _side(_key(msg[2])) == self.role:
+                    cant = _Move(_key(msg[2]), _slot(msg[2]),
+                                 _id(msg[4]) if len(msg) > 4 else "unknown", None, None)
+                    self._audit_event(cant, "random_inability", None, msg[3])
+                    self._failure_audit.extend(cant.audit)
             elif event == "-damage":
                 self._damage(msg)
             elif event == "-heal":
@@ -450,13 +568,35 @@ class TurnRewardLedger:
                         self._add("ko_enemy", REWARD_CONFIG["enemy_faint_once"])
             elif event in {"-miss", "-notarget"} and self._move is not None:
                 self._move.unavoidable = True
+                if _side(self._move.actor) == self.role:
+                    target = _key(msg[3]) if event == "-miss" and len(msg) > 3 else self._move.target
+                    self._audit_event(self._move, "random_miss" if event == "-miss" else "target_gone",
+                                      target, event)
+            elif event == "-crit" and self._move is not None:
+                self._audit_event(self._move, "random_critical", _key(msg[2]) if len(msg) > 2 else None,
+                                  "critical hit; no extra failure penalty")
+                if _side(self._move.actor) != self.role:
+                    self._failure_audit.extend(self._move.audit)
+                    self._move.audit.clear()
             elif event == "-status":
                 self._status(msg)
+                if len(msg) > 3 and _key(msg[2]):
+                    self._public_status[_key(msg[2])] = _id(msg[3])
             elif event == "-curestatus" and len(msg) > 3:
                 key = _key(msg[2])
                 if key:
                     status = "psn" if _id(msg[3]) == "tox" else _id(msg[3])
                     self._status_sources.pop((key, status), None)
+                    self._public_status.pop(key, None)
+            if event == "-terastallize" and len(msg) > 3 and _key(msg[2]):
+                self._public_types[_key(msg[2])] = (msg[3],)
+            elif event == "-start" and len(msg) > 4 and _id(msg[3]) == "typechange" and _key(msg[2]):
+                self._public_types[_key(msg[2])] = tuple(msg[4].split("/"))
+            elif event in {"-end", "-transform", "detailschange", "-formechange"} and len(msg) > 2:
+                if event != "-end" or len(msg) > 3 and _id(msg[3]) in {"typechange", "typeadd"}:
+                    # Unknown restored/copied types are safer than a stale
+                    # species-based immunity assertion. Next switch re-seeds.
+                    self._public_types.pop(_key(msg[2]), None)
             if event in {"-immune", "-fail", "-activate"}:
                 self._failure(msg)
             self._effect_success(msg)
@@ -479,22 +619,59 @@ class TurnRewardLedger:
         raw_parts = dict(self._parts)
         raw_positive = sum(self._positive_parts.values())
         raw_negative = -sum(self._negative_parts.values())
+        budget_before = dict(positive_spent=self.positive_spent,
+            negative_spent=self.negative_spent, normal_negative_spent=self.normal_negative_spent,
+            failure_negative_spent=self.failure_negative_spent)
         positive = min(raw_positive, max(0.0, REWARD_CONFIG["positive_battle_budget"] - self.positive_spent))
-        negative = min(raw_negative, max(0.0, REWARD_CONFIG["negative_battle_budget"] - self.negative_spent))
+        failure_names = {"avoidable_failure", "protect_blocked"}
+        raw_failure = -sum(value for name, value in self._negative_parts.items() if name in failure_names)
+        raw_normal = max(0.0, raw_negative - raw_failure)
+        normal_limit = REWARD_CONFIG["negative_battle_budget"] - self.failure_reserve
+        if self.failure_reserve:
+            normal_paid = min(raw_normal, max(0.0, normal_limit - self.normal_negative_spent))
+            failure_paid = min(raw_failure, max(0.0, self.failure_reserve - self.failure_negative_spent))
+        else:
+            shared = min(raw_negative, max(0.0, REWARD_CONFIG["negative_battle_budget"] - self.negative_spent))
+            normal_paid = shared * raw_normal / raw_negative if raw_negative else 0.0
+            failure_paid = shared * raw_failure / raw_negative if raw_negative else 0.0
+        negative = normal_paid + failure_paid
         limit = REWARD_CONFIG["turn_limit"]
         if positive - negative > limit:
             positive = negative + limit
         elif negative - positive > limit:
-            negative = positive + limit
+            scale = (positive + limit) / negative
+            normal_paid *= scale
+            failure_paid *= scale
+            negative = normal_paid + failure_paid
         self.positive_spent += positive
+        self.normal_negative_spent += normal_paid
+        self.failure_negative_spent += failure_paid
         self.negative_spent += negative
         positive_scale = positive / raw_positive if raw_positive else 0.0
-        negative_scale = negative / raw_negative if raw_negative else 0.0
+        normal_scale = normal_paid / raw_normal if raw_normal else 0.0
+        failure_scale = failure_paid / raw_failure if raw_failure else 0.0
         paid_parts = {
             name: self._positive_parts.get(name, 0.0) * positive_scale
-                  + self._negative_parts.get(name, 0.0) * negative_scale
+                  + self._negative_parts.get(name, 0.0) * (failure_scale if name in failure_names else normal_scale)
             for name in raw_parts
         }
+        normal_exhausted = (self.normal_negative_spent >= normal_limit - 1e-12 if self.failure_reserve
+                            else self.negative_spent >= REWARD_CONFIG["negative_battle_budget"] - 1e-12)
+        failure_exhausted = (self.failure_negative_spent >= self.failure_reserve - 1e-12
+                             if self.failure_reserve else self.negative_spent >= REWARD_CONFIG["negative_battle_budget"] - 1e-12)
+        for audit in self._failure_audit:
+            audit["paid"] = audit["raw"] * failure_scale
+            audit["skipped_cap"] = max(0.0, abs(audit["raw"]) - abs(audit["paid"]))
+            audit["budget_state_before"] = dict(budget_before)
+            audit["normal_budget_exhausted_before"] = (budget_before["normal_negative_spent"] >= normal_limit - 1e-12
+                if self.failure_reserve else budget_before["negative_spent"] >= REWARD_CONFIG["negative_battle_budget"] - 1e-12)
+            audit["failure_budget_exhausted_before"] = (budget_before["failure_negative_spent"] >= self.failure_reserve - 1e-12
+                if self.failure_reserve else budget_before["negative_spent"] >= REWARD_CONFIG["negative_battle_budget"] - 1e-12)
+            audit["cap_reason"] = ("failure_budget" if audit["skipped_cap"] > 1e-12 and failure_exhausted else
+                                   "turn_limit" if audit["skipped_cap"] > 1e-12 else None)
+        decision = self._decisions.pop(self.turn, None)
+        decision = ({key: value for key, value in decision.items() if key in {"turn", "action_id", "decision_type"}}
+                    if decision else None)
         self._completed.append({
             "turn": self.turn,
             "raw_parts": raw_parts,
@@ -507,6 +684,16 @@ class TurnRewardLedger:
             "reward": positive - negative,
             "positive_spent": self.positive_spent,
             "negative_spent": self.negative_spent,
+            "normal_negative_spent": self.normal_negative_spent,
+            "failure_negative_spent": self.failure_negative_spent,
+            "failure_reserve": self.failure_reserve,
+            "negative_budget_policy": "reserved_failure" if self.failure_reserve else "shared_legacy",
+            "normal_negative_budget": normal_limit,
+            "normal_negative_budget_exhausted": normal_exhausted,
+            "failure_negative_budget_exhausted": failure_exhausted,
+            "budget_state_before": budget_before,
+            "decision": decision,
+            "failure_audit": [dict(row) for row in self._failure_audit],
             "capped": positive + 1e-12 < raw_positive or negative + 1e-12 < raw_negative,
             "counts": dict(self._counts),
         })
@@ -514,6 +701,7 @@ class TurnRewardLedger:
         self._positive_parts.clear()
         self._negative_parts.clear()
         self._counts.clear()
+        self._failure_audit.clear()
 
     def flush(self, final: bool = False) -> list[dict]:
         if final and not self._terminal:

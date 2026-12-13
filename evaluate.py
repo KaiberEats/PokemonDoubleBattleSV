@@ -51,6 +51,15 @@ def format_summary(results, team_names, opponent_names):
         for mode in [*opponent_names, "TOTAL"]
         for subset in [[r for r in results if mode == "TOTAL" or r['opponent'] == mode]]
     ]))
+    if any(r['player1_team'] == r['player2_team'] for r in results):
+        lines.append("Totals above include same-team mirror matches. Compare the Non-mirror column "
+                     "below with earlier evaluations that excluded mirrors.")
+        lines.append(table(["Opponent", "Non-mirror", "Mirror", "All"], [
+            [mode, cell([r for r in subset if r['player1_team'] != r['player2_team']]),
+             cell([r for r in subset if r['player1_team'] == r['player2_team']]), cell(subset)]
+            for mode in [*opponent_names, "TOTAL"]
+            for subset in [[r for r in results if mode == "TOTAL" or r['opponent'] == mode]]
+        ]))
     for mode in opponent_names:
         lines.append(f"\n{mode}: rows = player1 PPO team, columns = player2 team")
         lines.append(table(["PPO \\ P2", *team_names], [
@@ -152,7 +161,7 @@ async def evaluate_against(agent, opponent_type, opponent_name, n_eval, teams, c
             if delta not in ((1, 1, 0), (1, 0, 1), (1, 0, 0)):
                 raise RuntimeError(f"Unexpected battle counters: {delta}")
             results.append(dict(opponent=opponent_name, player1_team=p1_name,
-                                player2_team=p2_name,
+                                player2_team=p2_name, is_mirror=p1_name == p2_name,
                                 result="win" if delta[1] else "loss" if delta[2] else "draw"))
         print(f"after {opponent_name} evaluation")
     finally:
@@ -169,7 +178,8 @@ async def evaluate_against(agent, opponent_type, opponent_name, n_eval, teams, c
     return results
 
 
-async def main(n_eval=100, *, model=None, block_fake_out=False, seed=42, action_tactics_strength=1.0):
+async def main(n_eval=100, *, model=None, block_fake_out=False, seed=42,
+               action_tactics_strength=1.0, include_mirrors=True):
     if n_eval < 1:
         raise ValueError("n_eval must be positive")
     if not math.isfinite(action_tactics_strength) or action_tactics_strength < 0:
@@ -193,8 +203,12 @@ async def main(n_eval=100, *, model=None, block_fake_out=False, seed=42, action_
     opponents = [(MaxDamageDoublesPlayer, "maxdamage"),
                  (partial(PPODoublesPlayer, ppo_agent=agent, training=False), "selfplay")]
     pairs = list(combinations(teams, 2))
+    mirror_count = len(teams) if include_mirrors else 0
+    if include_mirrors:
+        pairs.extend((team, team) for team in teams)
     print(f"round robin: {len(pairs)} pairs x {n_eval} battles x {len(opponents)} agents "
-          f"= {len(pairs) * n_eval * len(opponents)} battles", flush=True)
+          f"= {len(pairs) * n_eval * len(opponents)} battles "
+          f"({len(pairs) - mirror_count} non-mirror + {mirror_count} mirror pairs per agent)", flush=True)
     results = []
     for opponent_type, opponent_name in opponents:
         print(f"\n===== player2: {opponent_name} =====", flush=True)
@@ -208,12 +222,16 @@ async def main(n_eval=100, *, model=None, block_fake_out=False, seed=42, action_
                       model_sha256=hashlib.sha256(Path(cfg.model_path).read_bytes()).hexdigest(),
                       seed=seed, block_fake_out=block_fake_out,
                       opponent_block_fake_out=False, action_tactics_strength=action_tactics_strength,
-                      action_tactics_version=FEATURE_VERSION, results=results), indent=2), encoding="utf-8")
+                      action_tactics_version=FEATURE_VERSION, include_mirrors=include_mirrors,
+                      battles_per_pair=n_eval, non_mirror_pairs=len(pairs) - mirror_count,
+                      mirror_pairs=mirror_count, results=results), indent=2), encoding="utf-8")
     print(f"evaluation results: {report}", flush=True)
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Round robin of team1-team5: PPO vs maxdamage and PPO")
-    parser.add_argument("--battles", type=int, default=100, help="Battles per team pair and player2 agent; teams alternate (default: 100)")
+    parser.add_argument("--battles", type=int, default=100, help="Battles per team pair and player2 agent, including each mirror pair once; teams alternate (default: 100, total: 3000)")
+    parser.add_argument("--no-mirrors", dest="include_mirrors", action="store_false",
+                        help="Exclude same-team pairs for comparison with earlier 2000-battle evaluations")
     parser.add_argument("--model", help="Model to evaluate")
     parser.add_argument("--block-fake-out", action="store_true", help="Restrict the evaluated PPO only; opponents remain unrestricted")
     parser.add_argument("--seed", type=int, default=42)
@@ -222,4 +240,6 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.battles < 1:
         parser.error("--battles must be positive")
-    asyncio.run(main(args.battles, model=args.model, block_fake_out=args.block_fake_out, seed=args.seed, action_tactics_strength=args.action_tactics_strength))
+    asyncio.run(main(args.battles, model=args.model, block_fake_out=args.block_fake_out,
+                     seed=args.seed, action_tactics_strength=args.action_tactics_strength,
+                     include_mirrors=args.include_mirrors))

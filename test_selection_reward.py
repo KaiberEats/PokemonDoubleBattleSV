@@ -12,6 +12,7 @@ from players import PPODoublesPlayer
 from ppo import RolloutBuffer
 from selection_reward import (
     SELECTION_REWARD_CONFIG, SelectionRewardPlayer, score_selection_snapshot,
+    validate_selection_coefficients,
 )
 
 
@@ -117,6 +118,55 @@ class SnapshotTests(unittest.TestCase):
         self.assertLessEqual(float(np.abs(snapshot.bonuses).max()), .05)
         self.assertGreater(float(snapshot.components[:, 0].max()), 0.)
 
+    def test_role_inputs_are_frozen_and_do_not_change_reward_coefficients(self):
+        data = forecast()
+        before = score_selection_snapshot(preview(), forecast=data)
+        data['role_features'] = np.arange(48, dtype=float).reshape(6, 8) / 48.
+        after = score_selection_snapshot(preview(), forecast=data)
+        np.testing.assert_array_equal(before.bonuses, after.bonuses)
+        np.testing.assert_array_equal(before.components, after.components)
+        chosen = after.score(0)
+        indices = chosen['order']
+        np.testing.assert_allclose(chosen['role_forecasts']['lead'],
+                                   data['role_features'][list(indices[:2]), :4].mean(axis=0))
+        np.testing.assert_allclose(chosen['role_forecasts']['bench'],
+                                   data['role_features'][list(indices[2:]), 4:].mean(axis=0))
+        data['role_features'][:] = 0
+        self.assertTrue(after.role_features.any())
+        self.assertFalse(after.role_features.flags.writeable)
+        data['role_features'] = np.zeros((6, 7))
+        with self.assertRaisesRegex(ValueError, 'role_features'):
+            score_selection_snapshot(preview(), forecast=data)
+
+    def test_explicit_coefficients_change_only_bonus_and_keep_default_parity(self):
+        data = forecast()
+        original = dict(SELECTION_REWARD_CONFIG)
+        default = score_selection_snapshot(preview(), forecast=data)
+        explicit_default = score_selection_snapshot(preview(), forecast=data,
+            coefficients=validate_selection_coefficients())
+        np.testing.assert_array_equal(default.bonuses, explicit_default.bonuses)
+        weights = dict(attack_coverage=0., defense_response=0., lead=.05, synergy=0.)
+        changed = score_selection_snapshot(preview(), forecast=data, coefficients=weights)
+        np.testing.assert_array_equal(changed.components, default.components)
+        np.testing.assert_allclose(changed.bonuses,
+            (changed.components[:, 2]-changed.baseline[2])*.05)
+        self.assertFalse(np.array_equal(changed.bonuses, default.bonuses))
+        self.assertLessEqual(float(np.abs(changed.bonuses).max()),.05)
+        weights['lead'] = 0.
+        self.assertEqual(changed.coefficients,(0.,0.,.05,0.))
+        self.assertEqual(SELECTION_REWARD_CONFIG, original)
+
+    def test_invalid_coefficient_mappings_are_rejected(self):
+        base = validate_selection_coefficients()
+        for candidate in ([], {}, dict(base, extra=.001), {'lead':.01}):
+            with self.subTest(candidate=candidate), self.assertRaisesRegex(ValueError,'exactly'):
+                validate_selection_coefficients(candidate)
+        for value in (True, '0.01', None, float('nan'), float('inf'), -.001):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError,'finite nonnegative'):
+                validate_selection_coefficients(dict(base, lead=value))
+        with self.assertRaisesRegex(ValueError,'sum'):
+            score_selection_snapshot(preview(),forecast=forecast(),coefficients=dict.fromkeys(base,.05))
+
     def test_bad_action_and_matrix_fail_clearly(self):
         snapshot = score_selection_snapshot(preview(), forecast=forecast())
         for action in (-1, 360, True, .5, "0"):
@@ -171,6 +221,47 @@ class SelectionPlayerTests(unittest.TestCase):
                 self.assertAlmostEqual(log["selection_reward"], terminal + bonus)
                 self.assertFalse(p._selection_rewards)
                 self.assertFalse(p._selection_decisions)
+
+    def test_completed_log_records_bench_role_and_actual_outcome(self):
+        with tempfile.TemporaryDirectory() as directory:
+            p, b, data = make_player(directory), preview(), forecast()
+            data['role_features'] = np.full((6, 8), .25)
+            self.choose(p, b, data)
+            data['role_features'][:] = 0
+            self.finish(p, b, -1.)
+            row = json.loads(p.selection_log_path.read_text(encoding='utf8'))
+            self.assertEqual(row['outcome'], 'loss')
+            self.assertEqual(row['lead_species'], row['selected_species'][:2])
+            self.assertEqual(row['bench_species'], row['selected_species'][2:])
+            self.assertEqual(row['role_forecasts']['lead'], [.25]*4)
+            self.assertEqual(row['role_forecasts']['bench'], [.25]*4)
+            self.assertEqual(sum(row['reward_coefficients'].values()), .05)
+            self.assertEqual(row['selection_forecast_version'], 'selection_entry_roles_v1')
+
+    def test_explicit_player_coefficients_route_to_frozen_snapshot_and_log(self):
+        with tempfile.TemporaryDirectory() as directory:
+            p, b, data = make_player(directory), preview(), forecast()
+            p.selection_coefficients = dict(attack_coverage=0., defense_response=0., lead=.05, synergy=0.)
+            with patch('selection_forecasts.describe_selection',return_value=data), \
+                 patch.object(PPODoublesPlayer,'_observation',return_value='preview'), \
+                 patch('turn_reward.TurnRewardPlayer._configure_own'):
+                p.teampreview(b)
+            snapshot = p._selection_rewards[b.battle_tag][0]
+            p.selection_coefficients['lead'] = 0.
+            self.finish(p,b,1.)
+            row = json.loads(p.selection_log_path.read_text(encoding='utf8'))
+            self.assertEqual(row['reward_coefficients'],
+                             dict(attack_coverage=0., defense_response=0., lead=.05, synergy=0.))
+            self.assertEqual(snapshot.coefficients,(0.,0.,.05,0.))
+            self.assertAlmostEqual(row['bonus'],row['centered']['lead']*.05)
+
+    def test_constructor_copies_explicit_coefficients_before_base_initialization(self):
+        coefficients = dict(attack_coverage=.01, defense_response=.01, lead=.01, synergy=.01)
+        with patch('turn_reward.TurnRewardPlayer.__init__',return_value=None):
+            p = SelectionRewardPlayer(selection_log_path='unused.selection.jsonl',
+                                      selection_coefficients=coefficients)
+        coefficients['lead'] = 0.
+        self.assertEqual(p.selection_coefficients['lead'],.01)
 
     def test_snapshot_does_not_rescore_future_information(self):
         with tempfile.TemporaryDirectory() as directory:

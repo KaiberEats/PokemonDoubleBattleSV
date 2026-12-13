@@ -1,4 +1,8 @@
-﻿import tempfile
+import contextlib
+import io
+import json
+import tempfile
+from collections import Counter
 import unittest
 from functools import partial
 from itertools import combinations
@@ -15,7 +19,13 @@ class EvaluationTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
-        log = str(Path(directory.name) / 'training_errors.jsonl')
+        self.error_log = Path(directory.name) / 'training_errors.jsonl'
+        self.model = Path(directory.name) / 'frozen.pt'
+        self.model.write_bytes(b'frozen checkpoint')
+        log = str(self.error_log)
+        output = contextlib.redirect_stdout(io.StringIO())
+        output.__enter__()
+        self.addCleanup(output.__exit__, None, None, None)
         replacement = patch('evaluate.new_error_log_path', return_value=log)
         replacement.start()
         self.addCleanup(replacement.stop)
@@ -23,15 +33,17 @@ class EvaluationTests(unittest.IsolatedAsyncioTestCase):
     def pair(self):
         return tuple((f'team{i}', load_team(TEAM_PATH.with_name(f'team{i}.txt'))) for i in (1, 2))
 
-    async def test_default_schedule_has_2000_battles_and_two_modes(self):
+    async def test_default_schedule_has_3000_battles_and_two_modes(self):
         with patch('evaluate.DeterministicPPOAgent') as agent, patch('evaluate.evaluate_against', new_callable=AsyncMock, return_value=[]) as play:
-            await main()
+            await main(model=self.model)
         calls = play.await_args_list
-        self.assertEqual(len(calls), 20)
-        expected = list(combinations([f'team{i}' for i in range(1, 6)], 2))
+        self.assertEqual(len(calls), 30)
+        self.assertEqual(sum(c.args[3] for c in calls), 3000)
+        teams = [f'team{i}' for i in range(1, 6)]
+        expected = list(combinations(teams, 2)) + [(team, team) for team in teams]
         for index, mode in enumerate(('maxdamage', 'selfplay')):
-            group = calls[index*10:(index+1)*10]
-            self.assertEqual([c.args[2] for c in group], [mode]*10)
+            group = calls[index*15:(index+1)*15]
+            self.assertEqual([c.args[2] for c in group], [mode]*15)
             self.assertEqual([tuple(name for name, team in c.args[4]) for c in group], expected)
             for call in group:
                 self.assertEqual(call.args[3], 100)
@@ -39,10 +51,90 @@ class EvaluationTests(unittest.IsolatedAsyncioTestCase):
                 for name, team in call.args[4]:
                     self.assertEqual(team, load_team(TEAM_PATH.with_name(f'{name}.txt')))
         self.assertIs(calls[0].args[1], MaxDamageDoublesPlayer)
-        self.assertIs(calls[10].args[1].keywords['ppo_agent'], agent.return_value)
-        self.assertFalse(calls[10].args[1].keywords['training'])
+        self.assertIs(calls[15].args[1].keywords['ppo_agent'], agent.return_value)
+        self.assertFalse(calls[15].args[1].keywords['training'])
         agent.return_value.update.assert_not_called()
         agent.return_value.save.assert_not_called()
+
+    async def test_default_report_has_2000_non_mirror_and_1000_mirror_results(self):
+        async def completed_games(agent, opponent_type, mode, count, pair, cfg):
+            return [dict(opponent=mode,
+                         player1_team=pair[index % 2][0],
+                         player2_team=pair[1 - index % 2][0],
+                         result="win" if index % 2 == 0 else "loss")
+                    for index in range(count)]
+
+        with patch('evaluate.DeterministicPPOAgent'), patch(
+                'evaluate.evaluate_against', new_callable=AsyncMock,
+                side_effect=completed_games):
+            await main(model=self.model)
+        report = json.loads((self.error_log.with_suffix('') / 'results.json').read_text(encoding='utf-8'))
+        self.assertTrue(report['include_mirrors'])
+        self.assertEqual(report['battles_per_pair'], 100)
+        self.assertEqual(report['non_mirror_pairs'], 10)
+        self.assertEqual(report['mirror_pairs'], 5)
+        rows = report['results']
+        self.assertEqual(len(rows), 3000)
+        counts = Counter((r['opponent'], r['player1_team'], r['player2_team']) for r in rows)
+        for mode in ('maxdamage', 'selfplay'):
+            for i in range(1, 6):
+                for j in range(1, 6):
+                    self.assertEqual(counts[mode, f'team{i}', f'team{j}'], 100 if i == j else 50)
+        self.assertEqual(sum(r['player1_team'] == r['player2_team'] for r in rows), 1000)
+        summary = format_summary(rows, [f'team{i}' for i in range(1, 6)], ['maxdamage', 'selfplay'])
+        self.assertIn('Non-mirror', summary)
+        self.assertIn('Mirror', summary)
+        self.assertIn('50.0% (500/1000)', summary)
+        self.assertIn('50.0% (250/500)', summary)
+        self.assertIn('50.0% (750/1500)', summary)
+        self.assertIn('50.0% (50/100)', summary)
+
+    async def test_mirrors_can_be_disabled_for_previous_2000_battle_schedule(self):
+        with patch('evaluate.DeterministicPPOAgent'), patch(
+                'evaluate.evaluate_against', new_callable=AsyncMock, return_value=[]) as play:
+            await main(model=self.model, include_mirrors=False)
+        calls = play.await_args_list
+        self.assertEqual(len(calls), 20)
+        self.assertEqual(sum(c.args[3] for c in calls), 2000)
+        expected = list(combinations([f'team{i}' for i in range(1, 6)], 2))
+        for index, mode in enumerate(('maxdamage', 'selfplay')):
+            self.assertEqual([tuple(name for name, _ in c.args[4])
+                              for c in calls[index * 10:(index + 1) * 10]], expected)
+        report = json.loads((self.error_log.with_suffix('') / 'results.json').read_text(encoding='utf-8'))
+        self.assertFalse(report['include_mirrors'])
+        self.assertEqual(report['mirror_pairs'], 0)
+        self.assertEqual(report['non_mirror_pairs'], 10)
+
+    async def test_mirror_runner_plays_exactly_100_games_with_same_team_log_paths(self):
+        for mode in ('maxdamage', 'selfplay'):
+            with self.subTest(mode=mode):
+                ppo, opponent = Mock(), Mock()
+                ppo.n_finished_battles = ppo.n_won_battles = ppo.n_lost_battles = 0
+                team = self.pair()[0]
+                pair = (team, team)
+                log_dirs = []
+                async def play(player, other, cfg, *, battle_format):
+                    self.assertEqual(player.update_team.call_args.args[0], team[1])
+                    self.assertEqual(other.update_team.call_args.args[0], team[1])
+                    log_dirs.append(player.action_log_dir)
+                    ppo.n_finished_battles += 1
+                    if ppo.n_finished_battles % 2:
+                        ppo.n_won_battles += 1
+                    else:
+                        ppo.n_lost_battles += 1
+                cfg = PPOConfig(error_log_path=str(self.error_log))
+                with patch('evaluate.PPODoublesPlayer', return_value=ppo), patch(
+                        'evaluate.run_training_battle', side_effect=play) as run, patch(
+                        'evaluate.stop_players', new_callable=AsyncMock) as stop:
+                    rows = await evaluate_against(Mock(), Mock(return_value=opponent), mode, 100, pair, cfg)
+                self.assertEqual(run.await_count, 100)
+                self.assertEqual(len(rows), 100)
+                self.assertEqual(Counter(r['result'] for r in rows), {'win': 50, 'loss': 50})
+                self.assertTrue(all(r['player1_team'] == r['player2_team'] == 'team1' for r in rows))
+                self.assertTrue(all(r['is_mirror'] for r in rows))
+                expected_dir = self.error_log.with_suffix('') / mode / 'team1_vs_team1' / 'p1_team1_vs_p2_team1'
+                self.assertEqual(log_dirs, [expected_dir] * 100)
+                stop.assert_awaited_once_with(ppo, opponent)
 
     async def test_alternate_teams_and_logs_without_changing_player1_agent(self):
         agent, ppo, opponent = Mock(), Mock(), Mock()
@@ -61,6 +153,7 @@ class EvaluationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(run.await_count, 10)
         self.assertEqual([r['player1_team'] for r in results], ['team1', 'team2'] * 5)
         self.assertTrue(all(r['result'] == 'draw' for r in results))
+        self.assertTrue(all(not r['is_mirror'] for r in results))
         self.assertEqual(assignments, [(pair[0][1], pair[1][1], 'p1_team1_vs_p2_team2'), (pair[1][1], pair[0][1], 'p1_team2_vs_p2_team1')]*5)
         self.assertIs(factory.call_args.kwargs['ppo_agent'], agent)
         self.assertFalse(factory.call_args.kwargs['training'])
@@ -102,7 +195,7 @@ class EvaluationTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_battle_count_override_and_validation(self):
         with patch('evaluate.DeterministicPPOAgent'), patch('evaluate.Path.write_text'), patch('evaluate.evaluate_against', new_callable=AsyncMock, return_value=[]) as play:
-            await main(n_eval=2)
+            await main(n_eval=2, model=self.model)
         self.assertTrue(all(c.args[3] == 2 for c in play.await_args_list))
         with self.assertRaises(ValueError):
             await main(n_eval=0)

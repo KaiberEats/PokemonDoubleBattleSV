@@ -239,6 +239,16 @@ def profile_stat(pokemon, stat, ev=0):
     The caller only supplies private set metadata for its own Pokemon. Public
     opposing objects have no IV/nature properties and default to 31/neutral.
     """
+    # Only the explicit own-profile wrapper enables this path. Ordinary
+    # public/hypothetical Pokemon retain the original independent 0/252 EVs.
+    actual_own = getattr(pokemon, "_use_actual_own_stats", False) is True
+    if actual_own:
+        exact = (getattr(pokemon, "_actual_stats", {}) or {}).get(stat)
+        if isinstance(exact, (int, float)) and not isinstance(exact, bool) and exact > 0:
+            return float(exact)
+        actual_evs = getattr(pokemon, "_actual_evs", {}) or {}
+        if stat in actual_evs:
+            ev = actual_evs[stat]
     level = max(1, int(_number(getattr(pokemon, "level", 50), 50) or 50))
     base = (getattr(pokemon, "base_stats", {}) or {}).get(stat)
     if base is not None:
@@ -253,6 +263,48 @@ def profile_stat(pokemon, stat, ev=0):
     if stat == "hp":
         return max(1.0, _number(getattr(pokemon, "max_hp", 200), 200))
     return 100.0
+
+
+
+class ActualOwnProfile:
+    """Opt-in own stat profile; never constructed for opposing Pokemon.
+
+    Explicit request/base stats take precedence over the own exported EV/IV/
+    nature formula. Missing actual information is flagged, not inferred from
+    an opposing request or the team's files. Existing EV envelopes are untouched.
+    """
+    _use_actual_own_stats = True
+
+    def __init__(self, pokemon, metadata=None, stats=None):
+        from tactical_observation import _forecast_mon, _known_set
+        species = _id(getattr(pokemon, "species", ""))
+        known = _known_set({species: metadata}, pokemon) if isinstance(metadata, dict) else None
+        self._source = _forecast_mon(pokemon, known)
+        self._actual_evs = {}
+        raw_evs = metadata.get("evs", {}) if isinstance(metadata, dict) else {}
+        if (known and isinstance(raw_evs, dict) and len(raw_evs) == 6
+                and all(isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 252
+                        for v in raw_evs.values()) and sum(raw_evs.values()) <= 510
+                and all(stat in raw_evs for stat in ("hp", *STATS))):
+            self._actual_evs = dict(raw_evs)
+        raw_stats = dict(getattr(pokemon, "stats", {}) or {})
+        if isinstance(stats, dict):
+            raw_stats.update(stats)
+        self._actual_stats = {stat: float(value) for stat, value in raw_stats.items()
+                              if stat in ("hp", *STATS) and isinstance(value, (int, float))
+                              and not isinstance(value, bool) and value > 0}
+        hp = getattr(pokemon, "max_hp", None)
+        if isinstance(hp, (int, float)) and hp > 0:
+            self._actual_stats.setdefault("hp", float(hp))
+        self.actual_known = bool(self._actual_evs or len(self._actual_stats) == 6)
+
+    def __getattr__(self, name):
+        return getattr(self._source, name)
+
+
+def actual_own_profile(pokemon, metadata=None, *, stats=None):
+    """Create an explicit own-only alternative alongside the old envelopes."""
+    return ActualOwnProfile(pokemon, metadata=metadata, stats=stats)
 
 
 def _hp(pokemon, ev=0):

@@ -71,7 +71,8 @@ class ActionTacticsRunnerTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(manifest["reward"], shared.REWARD_CONFIG)
             self.assertEqual(manifest["selection_reward_config"], shared.SELECTION_REWARD_CONFIG)
             self.assertEqual(manifest["action_tactics_strength"], 1.)
-            self.assertEqual(manifest["observation_schema"], action_tactics.FEATURE_VERSION)
+            self.assertEqual(manifest["observation_schema"], "strategy_updates_v1")
+            self.assertEqual(manifest["action_tactics_version"], action_tactics.FEATURE_VERSION)
             tactics = manifest["action_tactics"]
             self.assertEqual(tactics["feature_version"], action_tactics.FEATURE_VERSION)
             self.assertEqual(tactics["feature_dim"], action_tactics.FEATURE_DIM)

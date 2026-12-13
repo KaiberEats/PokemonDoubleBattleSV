@@ -8,7 +8,7 @@ import numpy as np
 import torch
 
 from config import (ACTION_DIM, OBS_DIM, LEGACY_OBS_DIM, SPECIES_OBS_DIM, SPECIES_FEATURE_DIM,
-                    ACTION_TACTICS_OFFSET, PRE_ACTION_TACTICS_OBS_DIM, PPOConfig)
+                    ACTION_TACTICS_OFFSET, PRE_ACTION_TACTICS_OBS_DIM, PRE_STRATEGY_OBS_DIM, PPOConfig)
 from action_tactics import FEATURE_DIM
 from ppo import PPOAgent, ActorCritic, RolloutBuffer
 
@@ -52,7 +52,7 @@ class ActionTacticsPolicyTests(unittest.TestCase):
         for parameter in agent.net.parameters():
             parameter.data.zero_()
         obs = np.zeros(OBS_DIM,dtype=np.float32)
-        candidates = obs[ACTION_TACTICS_OFFSET:].reshape(ACTION_DIM,FEATURE_DIM)
+        candidates = obs[ACTION_TACTICS_OFFSET:PRE_STRATEGY_OBS_DIM].reshape(ACTION_DIM,FEATURE_DIM)
         candidates[1,6] = 1.  # known immunity: soft penalty only
         candidates[2,0] = .5
         mask=np.zeros(ACTION_DIM,dtype=np.bool_)

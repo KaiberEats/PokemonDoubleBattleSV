@@ -27,6 +27,10 @@ class PPOConfig:
     parallel_battles: int = 5
     block_fake_out: bool = False
     action_tactics_strength: float = 1.0
+    history_strength: float = 1.0
+    strategy_strength: float = 1.0
+    auxiliary_coef: float = 0.05
+    failure_reserve: float = 0.0
     checkpoint_every: int = 0
     gamma: float = 0.99
     lam: float = 0.95
@@ -71,4 +75,11 @@ PRE_SELECTION_OBS_DIM = PRE_TACTICAL_OBS_DIM + TACTICAL_DIM
 SELECTION_FORECAST_OFFSET = PRE_SELECTION_OBS_DIM
 PRE_ACTION_TACTICS_OBS_DIM = PRE_SELECTION_OBS_DIM + FORECAST_DIM
 ACTION_TACTICS_OFFSET = PRE_ACTION_TACTICS_OBS_DIM
-OBS_DIM = PRE_ACTION_TACTICS_OBS_DIM + ACTION_TACTICS_DIM
+PRE_STRATEGY_OBS_DIM = PRE_ACTION_TACTICS_OBS_DIM + ACTION_TACTICS_DIM
+from selection_forecasts import SELECTION_ROLE_DIM
+from strategy_observation import STRATEGY_DIM
+from strategy_history import HISTORY_SEQUENCE_DIM
+SELECTION_ROLE_OFFSET = PRE_STRATEGY_OBS_DIM
+STRATEGY_OFFSET = SELECTION_ROLE_OFFSET + SELECTION_ROLE_DIM
+HISTORY_SEQUENCE_OFFSET = STRATEGY_OFFSET + STRATEGY_DIM
+OBS_DIM = HISTORY_SEQUENCE_OFFSET + HISTORY_SEQUENCE_DIM
