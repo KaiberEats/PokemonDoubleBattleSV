@@ -1,0 +1,148 @@
+{
+  "trainer": "train_action_tactics",
+  "load_model": "/scratch/kaitobaba/PokemonDoubleBattleSV/models/selection_reward_55000.pt",
+  "save_model": "/scratch/kaitobaba/PokemonDoubleBattleSV/models/action_tactics.pt",
+  "initial_sha256": "38e95b179c266d0326eca673faf06b677204d0c1bede6e91e1405b2d392cae40",
+  "battles": 10000,
+  "parallel_battles": 20,
+  "seed": 42,
+  "checkpoint_every": 1000,
+  "update_every_episodes": 50,
+  "opponent": "maxdamage",
+  "block_fake_out": false,
+  "opponent_block_fake_out": false,
+  "sampling": "independent uniform learner/opponent teams, same as train_max; mirrors included",
+  "teams": [
+    "team1",
+    "team2",
+    "team3",
+    "team4",
+    "team5"
+  ],
+  "reward": {
+    "enemy_damage_per_max_hp": 0.04,
+    "own_damage_per_max_hp": -0.02,
+    "ally_damage_per_max_hp": -0.12,
+    "enemy_faint_once": 0.08,
+    "own_faint_once": -0.08,
+    "own_heal_per_max_hp": 0.02,
+    "avoidable_failure_once_per_move": -0.01,
+    "enemy_protect_block_once_per_move": -0.003,
+    "turn_limit": 0.2,
+    "positive_battle_budget": 0.5,
+    "negative_battle_budget": 0.5,
+    "enemy_damage_frontier_max_hp_per_pokemon": 1.0,
+    "own_heal_max_hp_per_pokemon": 1.0,
+    "effects": {
+      "tailwind_first_use_max": 0.02,
+      "trick_room_first_use_max": 0.02,
+      "trick_room_harmful_cancel_max": 0.01,
+      "wall_first_use": 0.01,
+      "wall_battle_positive_budget": 0.02,
+      "status_rates": {
+        "slp": 0.01,
+        "frz": 0.01,
+        "par": 0.008,
+        "brn": 0.005,
+        "psn": 0.005,
+        "tox": 0.007
+      },
+      "status_individual_positive_budget": 0.02,
+      "status_battle_positive_budget": 0.04,
+      "stage_per_rank": 0.003,
+      "stage_turn_positive_cap": 0.01,
+      "stage_battle_positive_budget": 0.03,
+      "protect_per_attack": 0.005,
+      "protect_turn_positive_cap": 0.01,
+      "protect_battle_positive_budget": 0.02,
+      "speed_ev_profiles": [
+        [
+          0,
+          0
+        ],
+        [
+          252,
+          252
+        ],
+        [
+          0,
+          252
+        ],
+        [
+          252,
+          0
+        ]
+      ],
+      "speed_priority_assumption": "equal_priority",
+      "weather_terrain_reward": false
+    }
+  },
+  "selection_reward_config": {
+    "attack_coverage": 0.02,
+    "defense_response": 0.01,
+    "lead": 0.015,
+    "synergy": 0.005,
+    "limit": 0.05,
+    "baseline": "mean of all legal choices in the same preview",
+    "synergy_aggregation": "maximum useful selected pair",
+    "selection_only": true,
+    "payout": "once, on completed battle"
+  },
+  "observation_schema": "action_tactics_v1",
+  "observation_dim": 24409,
+  "selection_forecast_offset": 12025,
+  "action_tactics_strength": 1.0,
+  "action_tactics": {
+    "feature_version": "action_tactics_v1",
+    "feature_dim": 16,
+    "observation_dim": 11664,
+    "feature_names": [
+      "enemy_damage",
+      "ally_damage",
+      "enemy_ko",
+      "overkill",
+      "preemptive_ko",
+      "setup_stop",
+      "known_immunity",
+      "repeat_immunity",
+      "redundant_tailwind",
+      "fake_out_condition",
+      "protect_failure_risk",
+      "field_loss_risk",
+      "unsupported",
+      "priority_advantage",
+      "target_concentration",
+      "spread_utility"
+    ],
+    "prior_weights": [
+      0.4,
+      -1.0,
+      0.9,
+      -0.15,
+      0.6,
+      0.25,
+      -1.0,
+      -0.6,
+      -0.8,
+      -0.8,
+      -0.3,
+      -0.2,
+      -0.1,
+      0.1,
+      0.05,
+      0.2
+    ],
+    "max_prior_abs": 4.0,
+    "strength": 1.0,
+    "zero_strength": "disables new tactical observation block, fixed prior and learned action correction"
+  },
+  "selection_forecast_assumptions": "public opposing species/level only; own known sets; four EV profiles; historical move possession is not action probability; approximate damage/speed and uniform opposing lead pairs",
+  "reward_log": "/scratch/kaitobaba/PokemonDoubleBattleSV/models/action_tactics.rewards.jsonl",
+  "selection_log": "/scratch/kaitobaba/PokemonDoubleBattleSV/models/action_tactics.selection.jsonl",
+  "error_log": "/scratch/kaitobaba/PokemonDoubleBattleSV/logs/training_errors_20261213T081413Z_a4d4a825.jsonl",
+  "started_at": "2026-12-13T08:14:15.702082+00:00",
+  "completed": true,
+  "output_sha256": "0c2d2c533ecd88ccd592903508bb355ccf98236e83f1e9a2250448f14f238100",
+  "completed_battles": 10000,
+  "finished_at": "2026-12-13T09:41:30.124544+00:00"
+}
