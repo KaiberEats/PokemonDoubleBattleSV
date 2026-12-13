@@ -7,6 +7,7 @@ import re
 import random
 import hashlib
 import json
+import math
 import numpy as np
 import torch
 
@@ -18,6 +19,7 @@ from team_loader import load_team
 from train import training_account, run_training_battle, stop_players
 from training_errors import TrainingErrorRecorder
 from random_team import TrainingBans
+from action_tactics import FEATURE_VERSION
 
 def format_summary(results, team_names, opponent_names):
     """Every result is counted from the player1 PPO agent's perspective."""
@@ -167,13 +169,15 @@ async def evaluate_against(agent, opponent_type, opponent_name, n_eval, teams, c
     return results
 
 
-async def main(n_eval=100, *, model=None, block_fake_out=False, seed=42):
+async def main(n_eval=100, *, model=None, block_fake_out=False, seed=42, action_tactics_strength=1.0):
     if n_eval < 1:
         raise ValueError("n_eval must be positive")
+    if not math.isfinite(action_tactics_strength) or action_tactics_strength < 0:
+        raise ValueError("action_tactics_strength must be finite and nonnegative")
     random.seed(seed)
     np.random.seed(seed)
     cfg = PPOConfig(model_path=str(model or TEAM_PATH.with_name("ppo_doubles_full_actions.pt")),
-                    seed=seed, block_fake_out=block_fake_out,
+                    seed=seed, block_fake_out=block_fake_out, action_tactics_strength=action_tactics_strength,
                     error_log_path=new_error_log_path().replace("training_errors_", "evaluation_errors_"))
     agent = DeterministicPPOAgent(cfg)
     agent.load(cfg.model_path)
@@ -203,7 +207,8 @@ async def main(n_eval=100, *, model=None, block_fake_out=False, seed=42):
     report.write_text(json.dumps(dict(model=str(Path(cfg.model_path).resolve()),
                       model_sha256=hashlib.sha256(Path(cfg.model_path).read_bytes()).hexdigest(),
                       seed=seed, block_fake_out=block_fake_out,
-                      opponent_block_fake_out=False, results=results), indent=2), encoding="utf-8")
+                      opponent_block_fake_out=False, action_tactics_strength=action_tactics_strength,
+                      action_tactics_version=FEATURE_VERSION, results=results), indent=2), encoding="utf-8")
     print(f"evaluation results: {report}", flush=True)
 
 if __name__ == "__main__":
@@ -212,7 +217,9 @@ if __name__ == "__main__":
     parser.add_argument("--model", help="Model to evaluate")
     parser.add_argument("--block-fake-out", action="store_true", help="Restrict the evaluated PPO only; opponents remain unrestricted")
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--tactics-strength", dest="action_tactics_strength", type=float, default=1.0,
+                        help="Soft action-tactics weight; 0 evaluates without the new tactical inputs/prior")
     args = parser.parse_args()
     if args.battles < 1:
         parser.error("--battles must be positive")
-    asyncio.run(main(args.battles, model=args.model, block_fake_out=args.block_fake_out, seed=args.seed))
+    asyncio.run(main(args.battles, model=args.model, block_fake_out=args.block_fake_out, seed=args.seed, action_tactics_strength=args.action_tactics_strength))

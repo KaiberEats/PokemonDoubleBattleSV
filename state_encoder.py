@@ -6,6 +6,8 @@ from poke_env.data import GenData, to_id_str
 from rich_observation import rich_features
 from tactical_observation import tactical_features, public_teams
 from selection_forecasts import selection_forecast_features
+from action_tactics import encode_action_tactics
+from battle_predictions import prediction_scope
 
 STATUS_LIST = ["brn", "frz", "par", "psn", "slp", "tox", "fnt", None]
 
@@ -262,7 +264,8 @@ def switch_history_features(battle, history=None):
     return result
 
 
-def embed_battle(battle, move_history=None, switch_history=None, flow=None, *, own_sets=None) -> np.ndarray:
+@prediction_scope
+def embed_battle(battle, move_history=None, switch_history=None, flow=None, *, own_sets=None, decision_memory=None) -> np.ndarray:
     """
     PPOに入れる固定長ベクトル。
     記憶したい情報：
@@ -308,4 +311,5 @@ def embed_battle(battle, move_history=None, switch_history=None, flow=None, *, o
                            switch_history_features(battle, switch_history),
                            rich_features(battle, flow),
                            tactical_features(battle, own_sets=own_sets),
-                           selection_forecast_features(battle, own_sets=own_sets)]).astype(np.float32)
+                           selection_forecast_features(battle, own_sets=own_sets),
+                           encode_action_tactics(battle, memory=decision_memory, own_sets=own_sets)]).astype(np.float32)

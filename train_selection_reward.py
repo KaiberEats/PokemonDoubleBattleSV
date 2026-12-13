@@ -3,9 +3,12 @@
 import argparse
 import asyncio
 from dataclasses import replace
+import math
+from numbers import Real
 from pathlib import Path
 import random
 
+import action_tactics
 from config import PPOConfig, OBS_DIM, SELECTION_FORECAST_OFFSET
 from ppo import PPOAgent
 from selection_reward import SelectionRewardPlayer, SELECTION_REWARD_CONFIG
@@ -54,13 +57,20 @@ def _validate_branch(source, output, battles, checkpoint_every):
 
 
 async def main(parallel_battles=20, battles=5000, *, load_model=DEFAULT_LOAD_MODEL,
-               save_model=DEFAULT_SAVE_MODEL, checkpoint_every=1000, seed=42):
+               save_model=DEFAULT_SAVE_MODEL, checkpoint_every=1000, seed=42,
+               action_tactics_strength=1.0, trainer_name="train_selection_reward"):
     for name, value in (("parallel_battles", parallel_battles), ("battles", battles)):
         if isinstance(value, bool) or not isinstance(value, int) or value < 1:
             raise ValueError(f"{name} must be a positive integer")
     if (isinstance(checkpoint_every, bool) or not isinstance(checkpoint_every, int)
             or checkpoint_every < 0):
         raise ValueError("checkpoint_every must be a nonnegative integer")
+    if (isinstance(action_tactics_strength, bool)
+            or not isinstance(action_tactics_strength, Real)
+            or not math.isfinite(action_tactics_strength)
+            or action_tactics_strength < 0):
+        raise ValueError("action_tactics_strength must be a finite nonnegative number")
+    action_tactics_strength = float(action_tactics_strength)
     if not load_model or not save_model:
         raise ValueError("Both load_model and save_model must be explicit nonempty paths")
     source, output = Path(load_model), Path(save_model)
@@ -72,13 +82,14 @@ async def main(parallel_battles=20, battles=5000, *, load_model=DEFAULT_LOAD_MOD
     teams = load_teams()
     cfg = PPOConfig(update_every_episodes=50, parallel_battles=parallel_battles,
                     model_path=str(output), seed=seed, block_fake_out=False,
-                    checkpoint_every=checkpoint_every)
+                    checkpoint_every=checkpoint_every,
+                    action_tactics_strength=action_tactics_strength)
     agent = PPOAgent(cfg)
     if not load_existing_model(agent, replace(cfg, model_path=str(source))):
         raise FileNotFoundError(f"Starting model disappeared before loading: {source}")
     output.parent.mkdir(parents=True, exist_ok=True)
     metadata = dict(
-        trainer="train_selection_reward", load_model=str(source.resolve()),
+        trainer=trainer_name, load_model=str(source.resolve()),
         save_model=str(output.resolve()), initial_sha256=initial_sha256,
         battles=battles, parallel_battles=parallel_battles, seed=seed,
         checkpoint_every=checkpoint_every, update_every_episodes=cfg.update_every_episodes,
@@ -86,8 +97,19 @@ async def main(parallel_battles=20, battles=5000, *, load_model=DEFAULT_LOAD_MOD
         sampling="independent uniform learner/opponent teams, same as train_max; mirrors included",
         teams=list(teams), reward=REWARD_CONFIG,
         selection_reward_config=SELECTION_REWARD_CONFIG,
-        observation_schema="selection_forecasts_v1",
+        observation_schema=action_tactics.FEATURE_VERSION,
         observation_dim=OBS_DIM, selection_forecast_offset=SELECTION_FORECAST_OFFSET,
+        action_tactics_strength=action_tactics_strength,
+        action_tactics=dict(
+            feature_version=action_tactics.FEATURE_VERSION,
+            feature_dim=action_tactics.FEATURE_DIM,
+            observation_dim=action_tactics.ACTION_TACTICS_DIM,
+            feature_names=list(action_tactics.FEATURE_NAMES),
+            prior_weights=list(action_tactics.PRIOR_WEIGHTS),
+            max_prior_abs=action_tactics.MAX_PRIOR_ABS,
+            strength=action_tactics_strength,
+            zero_strength="disables new tactical observation block, fixed prior and learned action correction",
+        ),
         selection_forecast_assumptions=(
             "public opposing species/level only; own known sets; four EV profiles; "
             "historical move possession is not action probability; "
@@ -101,7 +123,9 @@ async def main(parallel_battles=20, battles=5000, *, load_model=DEFAULT_LOAD_MOD
     print(f"turn reward components: {reward_log}", flush=True)
     print(f"selection reward components: {selection_log}", flush=True)
     print(f"experiment: {manifest}; terminal reward=+1/-1; Fake Out unrestricted", flush=True)
-    print(f"starting MaxDamage-only selection reward training: {battles} total battles; "
+    print(f"action tactics strength: {action_tactics_strength}; soft prior only, no extra bans", flush=True)
+    label = "action-tactics" if trainer_name == "train_action_tactics" else "selection reward"
+    print(f"starting MaxDamage-only {label} training: {battles} total battles; "
           f"parallel={parallel_battles}", flush=True)
     try:
         await train_stage(agent, cfg, teams, "maxdamage", random.Random(seed), battles,
@@ -137,6 +161,8 @@ def build_parser():
     parser.add_argument("--checkpoint-every", type=int, default=1000,
                         help="Numbered checkpoint interval; 0 disables (default: 1000)")
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--tactics-strength", dest="action_tactics_strength", type=float, default=1.0,
+                        help="Soft tactical guidance strength; 0 disables fixed/learned correction (default: 1)")
     return parser
 
 

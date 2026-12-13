@@ -134,7 +134,7 @@ class SelectionTests(unittest.TestCase):
         self.assertFalse(np.array_equal(first, selection_features(battle)))
 
     def test_legacy_logits_preserved_and_new_weights_trainable(self):
-        cfg = PPOConfig(hidden_dim=16)
+        cfg = PPOConfig(hidden_dim=16, action_tactics_strength=0.0)
         old = ActorCritic(obs_dim=LEGACY_OBS_DIM, hidden_dim=16)
         agent = PPOAgent(cfg)
         with tempfile.TemporaryDirectory() as directory:

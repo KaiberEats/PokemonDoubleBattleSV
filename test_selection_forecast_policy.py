@@ -42,7 +42,7 @@ class SelectionForecastPolicyTests(unittest.TestCase):
 
     def agent(self):
         with patch("ppo.torch.cuda.is_available", return_value=False):
-            return PPOAgent(PPOConfig(hidden_dim=16, epochs=1))
+            return PPOAgent(PPOConfig(hidden_dim=16, epochs=1, action_tactics_strength=0.0))
 
     def test_old_checkpoint_keeps_both_policies_and_source_bytes(self):
         with tempfile.TemporaryDirectory() as folder:

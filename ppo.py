@@ -6,11 +6,13 @@ from itertools import permutations
 from config import OBS_DIM, LEGACY_OBS_DIM, SPECIES_OBS_DIM, MOVE_HISTORY_OBS_DIM, SPECIES_FEATURE_DIM, ACTION_DIM, PPOConfig
 from config import (PRE_RICH_OBS_DIM, OWN_SET_OFFSET, SET_DIM, TACTICAL_OFFSET,
                     PRE_TACTICAL_OBS_DIM, PRE_TACTICAL_LEGACY_OBS_DIM,
-                    PRE_SELECTION_OBS_DIM, SELECTION_FORECAST_OFFSET)
+                    PRE_SELECTION_OBS_DIM, SELECTION_FORECAST_OFFSET,
+                    PRE_ACTION_TACTICS_OBS_DIM, ACTION_TACTICS_OFFSET)
 from rich_observation import (HISTORY_DIM, TIMER_DIM, DYNAMIC_MOVE_DIM,
                               LEGACY_DYNAMIC_MOVE_DIM, DYNAMIC_KEEP, DYNAMIC_DUPLICATES)
 from tactical_observation import SELECTION_TACTICAL_DIM, selection_tactical_features
 from selection_forecasts import FEATURE_DIM
+from action_tactics import (FEATURE_DIM as ACTION_FEATURE_DIM, PRIOR_WEIGHTS, MAX_PRIOR_ABS)
 
 
 class SelectionPolicy(nn.Module):
@@ -31,7 +33,7 @@ class SelectionPolicy(nn.Module):
         encoded = self.encoder(species)
         own_sets = x[:, OWN_SET_OFFSET:OWN_SET_OFFSET + 6 * SET_DIM].reshape(-1, 6, SET_DIM)
         tactical = selection_tactical_features(x[:, TACTICAL_OFFSET:])
-        forecasts = x[:, SELECTION_FORECAST_OFFSET:].reshape(-1, 6, FEATURE_DIM)
+        forecasts = x[:, SELECTION_FORECAST_OFFSET:PRE_ACTION_TACTICS_OBS_DIM].reshape(-1, 6, FEATURE_DIM)
         encoded = torch.cat((encoded[:, :6] + torch.tanh(self.set_encoder(own_sets))
                              + torch.tanh(self.tactical_encoder(tactical))
                              + torch.tanh(self.forecast_encoder(forecasts)), encoded[:, 6:]), dim=1)
@@ -62,7 +64,7 @@ class SelectionPolicy(nn.Module):
         return logits, self.value(context).squeeze(-1)
 
 class ActorCritic(nn.Module):
-    def __init__(self, obs_dim=OBS_DIM, action_dim=ACTION_DIM, hidden_dim=256):
+    def __init__(self, obs_dim=OBS_DIM, action_dim=ACTION_DIM, hidden_dim=256, tactics_strength=1.0):
         super().__init__()
         self.body = nn.Sequential(
             nn.Linear(obs_dim, hidden_dim),
@@ -73,10 +75,26 @@ class ActorCritic(nn.Module):
         self.pi = nn.Linear(hidden_dim, action_dim)
         self.v = nn.Linear(hidden_dim, 1)
         self.selection = SelectionPolicy(hidden_dim) if obs_dim == OBS_DIM else None
+        self.tactics_strength = float(tactics_strength)
+        if not np.isfinite(self.tactics_strength) or self.tactics_strength < 0:
+            raise ValueError("tactics_strength must be finite and nonnegative")
+        self.tactics = nn.Linear(ACTION_FEATURE_DIM, 1, bias=False) if obs_dim == OBS_DIM else None
+        if self.tactics is not None:
+            nn.init.zeros_(self.tactics.weight)
+        self.register_buffer("tactics_prior", torch.tensor(PRIOR_WEIGHTS, dtype=torch.float32), persistent=False)
 
     def forward(self, x):
-        h = self.body(x)
+        body_input = x
+        if self.tactics is not None and self.tactics_strength == 0:
+            body_input = x.clone()
+            body_input[:, ACTION_TACTICS_OFFSET:] = 0
+        h = self.body(body_input)
         logits, value = self.pi(h), self.v(h).squeeze(-1)
+        if self.tactics is not None and self.tactics_strength:
+            candidates = x[:, ACTION_TACTICS_OFFSET:].reshape(-1, ACTION_DIM, ACTION_FEATURE_DIM)
+            candidates = torch.nan_to_num(candidates, nan=0., posinf=2., neginf=0.)
+            bias = (candidates * self.tactics_prior).sum(-1) + self.tactics(candidates).squeeze(-1)
+            logits = logits + self.tactics_strength * bias.clamp(-MAX_PRIOR_ABS, MAX_PRIOR_ABS)
         if self.selection is not None:
             preview = x[:, LEGACY_OBS_DIM] > 0.5
             if preview.any():
@@ -128,7 +146,7 @@ class PPOAgent:
         np.random.seed(cfg.seed)
 
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-        self.net = ActorCritic(hidden_dim=cfg.hidden_dim).to(self.device)
+        self.net = ActorCritic(hidden_dim=cfg.hidden_dim, tactics_strength=getattr(cfg, 'action_tactics_strength', 1.0)).to(self.device)
         self.opt = optim.Adam(self.net.parameters(), lr=cfg.lr)
 
     @torch.no_grad()
@@ -226,7 +244,7 @@ class PPOAgent:
             expanded[:, OWN_SET_OFFSET:PRE_TACTICAL_OBS_DIM] = weight[:, old_sets:]
             state['body.0.weight'] = expanded
             print('Loaded earlier model: merged duplicate observations and added tactical inputs with zero weights; further training required.')
-        elif weight.shape[0] == expected.shape[0] and weight.shape[1] in (LEGACY_OBS_DIM, SPECIES_OBS_DIM, MOVE_HISTORY_OBS_DIM, PRE_RICH_OBS_DIM, PRE_TACTICAL_OBS_DIM, PRE_SELECTION_OBS_DIM):
+        elif weight.shape[0] == expected.shape[0] and weight.shape[1] in (LEGACY_OBS_DIM, SPECIES_OBS_DIM, MOVE_HISTORY_OBS_DIM, PRE_RICH_OBS_DIM, PRE_TACTICAL_OBS_DIM, PRE_SELECTION_OBS_DIM, PRE_ACTION_TACTICS_OBS_DIM):
             expanded = torch.zeros_like(expected)
             expanded[:, :weight.shape[1]] = weight
             state["body.0.weight"] = expanded
@@ -245,5 +263,8 @@ class PPOAgent:
         if 'selection.forecast_encoder.weight' not in state:
             state['selection.forecast_encoder.weight'] = torch.zeros_like(self.net.selection.forecast_encoder.weight)
             print('Loaded earlier selection model: outgoing forecasts initialized with zero weights; further training required.')
+        if "tactics.weight" not in state:
+            state["tactics.weight"] = torch.zeros_like(self.net.tactics.weight)
+            print("Loaded earlier model: action tactics use the configured soft prior; learned correction initialized to zero.")
         self.net.load_state_dict(state)
         self.net.eval()

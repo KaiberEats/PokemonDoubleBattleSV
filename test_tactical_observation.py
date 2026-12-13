@@ -239,7 +239,7 @@ class TacticalObservationTests(unittest.TestCase):
         torch.testing.assert_close(first_selection.flip(1), second_selection)
 
     def test_old_rich_checkpoint_folds_duplicate_weights_preserves_battle_logits(self):
-        agent = PPOAgent(PPOConfig(hidden_dim=16))
+        agent = PPOAgent(PPOConfig(hidden_dim=16, action_tactics_strength=0.0))
         state = agent.net.state_dict()
         old_weight = torch.randn(16, PRE_TACTICAL_LEGACY_OBS_DIM)
         state['body.0.weight'] = old_weight

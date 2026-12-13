@@ -16,6 +16,8 @@ from ppo import RolloutBuffer
 from training_errors import TrainingDiagnosticsMixin
 from performance_timing import TIMINGS
 from action_rules import FakeOutTracker
+from decision_memory import DecisionMemory
+from action_audit import audit_action_order
 
 class PPODoublesPlayer(TrainingDiagnosticsMixin, Player):
     def __init__(self, ppo_agent, training=True, *args, block_fake_out=False, **kwargs):
@@ -34,12 +36,16 @@ class PPODoublesPlayer(TrainingDiagnosticsMixin, Player):
         self._battle_flows = {}
         self.block_fake_out = block_fake_out
         self._fake_out_trackers = {}
+        self._decision_memories = {}
 
     async def _handle_battle_message(self, split_messages):
         tag = split_messages[0][0].lstrip(">")
         if not hasattr(self, "_fake_out_trackers"):
             self._fake_out_trackers = {}
         self._fake_out_trackers.setdefault(tag, FakeOutTracker()).record(split_messages[1:])
+        if not hasattr(self, "_decision_memories"):
+            self._decision_memories = {}
+        self._decision_memories.setdefault(tag, DecisionMemory()).record(split_messages[1:])
         history = self._move_histories.setdefault(tag, Counter())
         if not hasattr(self, "_switch_histories"):
             self._switch_histories = {}
@@ -60,6 +66,7 @@ class PPODoublesPlayer(TrainingDiagnosticsMixin, Player):
                 self._switch_histories.pop(tag, None)
                 self._battle_flows.pop(tag, None)
                 self._fake_out_trackers.pop(tag, None)
+                self._decision_memories.pop(tag, None)
 
     def teampreview(self, battle):
         obs = self._observation(battle)
@@ -109,6 +116,13 @@ class PPODoublesPlayer(TrainingDiagnosticsMixin, Player):
         #print("before action_to_order", flush=)
         with TIMINGS.measure("action_to_order"):
             order = action_to_order(self, battle, action, action_mask=action_mask)
+            # Fail loudly if candidate meaning differs from the actual order;
+            # never silently attribute another action's data to this transition.
+            try:
+                audit_action_order(battle, action, order)
+            except ValueError as exc:
+                self.record_training_error(battle, "action_alignment_error", exc)
+                raise
         #print("after action_to_order", flush=True)
 
         return order
@@ -119,7 +133,8 @@ class PPODoublesPlayer(TrainingDiagnosticsMixin, Player):
         return embed_battle(battle, getattr(self, "_move_histories", {}).get(tag),
                             getattr(self, "_switch_histories", {}).get(tag),
                             getattr(self, "_battle_flows", {}).get(tag),
-                            own_sets=own_set_metadata(self))
+                            own_sets=own_set_metadata(self),
+                            decision_memory=getattr(self, "_decision_memories", {}).get(tag))
 
     def finalize_battle(self, battle):
         """

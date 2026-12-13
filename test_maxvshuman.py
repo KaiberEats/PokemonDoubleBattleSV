@@ -61,7 +61,7 @@ class HumanTests(unittest.TestCase):
         import json
         from collections import Counter
         from config import TACTICAL_OFFSET
-        from tactical_observation import encode_tactical
+        from tactical_observation import encode_tactical, TACTICAL_DIM
         from poke_env.teambuilder import ConstantTeambuilder
         battle = RequestSlotTests().make_battle('p1')
         HumanPlayer._sync_active_request(battle)
@@ -79,7 +79,7 @@ class HumanTests(unittest.TestCase):
             vector = np.load(next(player.output_dir.glob('*.npy')))
             records = json.loads(next(player.output_dir.glob('*.predictions.json')).read_text(encoding='utf-8'))
         records['speed_order'] = np.array(records['speed_order'], dtype=np.float32)
-        np.testing.assert_array_equal(vector[TACTICAL_OFFSET:], encode_tactical(records))
+        np.testing.assert_array_equal(vector[TACTICAL_OFFSET:TACTICAL_OFFSET + TACTICAL_DIM], encode_tactical(records))
         pikachu = next(mon for mon in records['own'] if mon['species'] == 'pikachu')
         self.assertTrue(pikachu['nature_iv_known'])
 
