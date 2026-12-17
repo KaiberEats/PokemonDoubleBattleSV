@@ -7,7 +7,7 @@ import torch
 from rich_observation import BattleFlow
 from strategy_history import recent_history_features, observed_outcomes, HISTORY_STEPS, HISTORY_WIDTH
 from config import (OBS_DIM, PPOConfig, HISTORY_SEQUENCE_OFFSET, LEGACY_OBS_DIM,
-                    SPECIES_OBS_DIM, SPECIES_FEATURE_DIM, SELECTION_ROLE_OFFSET, STRATEGY_OFFSET)
+                    SPECIES_OBS_DIM, SPECIES_FEATURE_DIM, SELECTION_ROLE_OFFSET, STRATEGY_OFFSET, PRE_QUALITY_OBS_DIM)
 from ppo import PPOAgent, RolloutBuffer
 from players import PPODoublesPlayer
 
@@ -176,7 +176,7 @@ class StrategyLearningTests(unittest.TestCase):
         buffer=RolloutBuffer();mask=np.zeros(729,bool);mask[1]=True
         for sign,label in ((1.,1.),(-1.,0.)):
             obs=np.zeros(OBS_DIM,np.float32)
-            seq=obs[HISTORY_SEQUENCE_OFFSET:].reshape(HISTORY_STEPS,HISTORY_WIDTH)
+            seq=obs[HISTORY_SEQUENCE_OFFSET:PRE_QUALITY_OBS_DIM].reshape(HISTORY_STEPS,HISTORY_WIDTH)
             seq[:3,0]=1.;seq[:3,2]=sign
             action,lp,v=agent.act(obs,mask)
             buffer.add(obs,action,lp,0.,True,v,mask,aux_targets=[label,0,0],aux_masks=[1,0,0])

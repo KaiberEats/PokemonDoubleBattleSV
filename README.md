@@ -315,3 +315,54 @@ python -B train_strategy.py --load-model models/strategy.pt --save-model models/
 ```
 
 使用した係数・ファイルのSHA256・検証状態は実行記録に残ります。係数を変えない比較実験を先に行い、同じ評価条件で効果を判断してください。報酬監査がない過去ログからは、減点が正しい学習行動へ届いたかを遡って証明できません。これらの変更だけで勝率90%を保証するものではありません。
+
+
+## 最新の対MaxDamage学習（train_latest.py）
+
+`train_latest.py` は `models/strategy.pt` を基盤に、対MaxDamage勝率90%を目標として追加学習します。90%は到達を保証する値ではなく、実際の確認対戦で判定する目標です。既存の観測・履歴・選出ネットワークを使い、次の部分に絞って追加しています。
+
+- 技情報を再コピーせず、既存の技特徴と技・対象・交代先を結び付ける小さな観測864次元を追加。共通観測は28,305次元、従来の状態ネットワーク入力は27,441次元のままです。
+- 2体の行動候補を共通ネットワークで採点し、集中攻撃や味方への被害を既存の共同攻撃特徴と合わせて扱います。
+- 不要な味方攻撃、既知の条件不成立、回復の無駄、積んでも攻撃できない危険を軟らかく減点。合法行動を追加で禁止せず、ねこだましも使用できます。
+- 回復の失敗と味方への攻撃を結果に基づいて記録し、じきゅうりょく等への反復攻撃による報酬稼ぎを抑えます。先読み回復や有益な味方対象技を一律に禁止しません。従来ランナーの報酬は変えません。
+- PPOをミニバッチ化し、選出と通常行動を分けて学習量を調整。旧方策とのKLが上限を超えた更新は、ネットワークとAdamの状態を戻します。方式の背景は [OpenAI Spinning UpのPPO解説](https://spinningup.openai.com/en/latest/algorithms/ppo.html) を参照してください。
+- 全25方向（team1対team2とteam2対team1は別）を継続して学び、開発評価で負ける対面を追加で抽出します。通常は半分を均等配分、半分を最大4倍以内の重みで抽出します。過去の学習データをPPOへ混ぜ直しません。
+
+Showdownを別ターミナルで起動し、doublebattleフォルダと仮想環境で実行します。
+
+```bash
+python -B train_latest.py --load-model models/strategy.pt --save-model models/latest.pt --battles 20000 --parallel-battles 20 --round-battles 1000 --eval-per-matchup 10 --confirm-per-matchup 40 --target-win-rate 0.9 --seed 42 --torch-threads 1
+```
+
+既定値では最大20,000戦を追加学習します。開始前と1,000戦ごとに全25方向を各10戦評価し、開発評価で選んだモデルを、各40戦の新しい確認対戦で評価します。評価戦数は学習戦数に含めません。確認対戦は方策の学習・対面の重み付け・最良モデルの順位付けに使いません。ただし、確認結果による停止判断やShowdown側の乱数の影響もあるため、外部テストによる普遍的な90%の証明とは扱いません。
+
+各25方向を同じ戦数で測った勝率と、従来の `evaluate.py` の配分に合わせた勝率（ミラーを2倍で重み付け）の両方を記録し、どちらも目標を超えたことを確認します。一部の対面だけで勝率を稼いだ場合を確認できるよう、最低勝率と各対面の成績も残します。すべての対面で90%を達成した、という意味ではありません。
+
+- `models/latest.pt`：開発評価で選んだ最良モデル。初期モデルを超えなければ、初期モデルの判断を保ったものを残します。
+- `models/latest.last.pt`：学習を進めている直近のモデル。
+- `models/latest_01000.pt` など：全体の学習戦数に対応したチェックポイント。
+- 実行記録：初期・出力モデルのSHA256、学習と評価の戦数、対面別成績、目標の確認状態を保存します。
+
+元モデル、既存の出力、付属記録、予定チェックポイントへの上書きは開始前に拒否します。同じ名前で再実行する場合は、出力名を変えてください。途中で終了した場合でも、最良モデルと保存済みの直近モデルを分けて残します。
+
+ローカルでの評価は既存のコマンドを使用できます。新しい候補採点の設定もモデル内に保存され、評価時に引き継がれます。
+
+```bash
+python -B evaluate.py --model models/latest.pt --battles 100 --seed 42
+```
+
+追加で継続する場合は、読み込むモデルと出力名を分けます。これはネットワーク重みからの追加学習で、前回のAdam状態を含む厳密な途中再開ではありません。
+
+```bash
+python -B train_latest.py --load-model models/latest.last.pt --save-model models/latest_next.pt --battles 20000 --parallel-battles 20 --seed 43
+```
+
+Gitでコードを共有する場合は、ローカルで次を実行します。キャッシュ・ログ・モデルは追加しません。
+
+```powershell
+git add -- ':(top,glob)*.py' README.md
+git commit -m "Add validated MaxDamage training pipeline"
+git push origin main
+```
+
+SSH先は `/scratch/kaitobaba/PokemonDoubleBattleSV` で `git pull --ff-only origin main`、`source .venv/bin/activate` の順に実行し、上の学習コマンドを使ってください。

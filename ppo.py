@@ -9,12 +9,13 @@ from config import (PRE_RICH_OBS_DIM, OWN_SET_OFFSET, SET_DIM, TACTICAL_OFFSET,
                     PRE_SELECTION_OBS_DIM, SELECTION_FORECAST_OFFSET,
                     PRE_ACTION_TACTICS_OBS_DIM, ACTION_TACTICS_OFFSET,
                     PRE_STRATEGY_OBS_DIM, SELECTION_ROLE_OFFSET, STRATEGY_OFFSET,
-                    HISTORY_SEQUENCE_OFFSET)
+                    HISTORY_SEQUENCE_OFFSET, PRE_QUALITY_OBS_DIM, QUALITY_OFFSET)
 from rich_observation import (HISTORY_DIM, TIMER_DIM, DYNAMIC_MOVE_DIM,
                               LEGACY_DYNAMIC_MOVE_DIM, DYNAMIC_KEEP, DYNAMIC_DUPLICATES)
 from tactical_observation import SELECTION_TACTICAL_DIM, selection_tactical_features
 from selection_forecasts import FEATURE_DIM, ROLE_FEATURE_DIM
 from strategy_history import HISTORY_STEPS, HISTORY_WIDTH, AUXILIARY_DIM
+from candidate_policy import CandidatePolicy
 from action_tactics import (FEATURE_DIM as ACTION_FEATURE_DIM, PRIOR_WEIGHTS, MAX_PRIOR_ABS)
 
 
@@ -78,9 +79,12 @@ class SelectionPolicy(nn.Module):
 
 class ActorCritic(nn.Module):
     def __init__(self, obs_dim=OBS_DIM, action_dim=ACTION_DIM, hidden_dim=256,
-                 tactics_strength=1.0, history_strength=1.0, strategy_strength=1.0):
+                 tactics_strength=1.0, history_strength=1.0, strategy_strength=1.0, quality_strength=0.0):
         super().__init__()
-        self.body = nn.Sequential(nn.Linear(obs_dim, hidden_dim), nn.Tanh(),
+        # Compact action bindings are consumed by the shared candidate head;
+        # keep the trained state body at its existing width.
+        body_dim = PRE_QUALITY_OBS_DIM if obs_dim == OBS_DIM else obs_dim
+        self.body = nn.Sequential(nn.Linear(body_dim, hidden_dim), nn.Tanh(),
                                   nn.Linear(hidden_dim, hidden_dim), nn.Tanh())
         self.pi = nn.Linear(hidden_dim, action_dim)
         self.v = nn.Linear(hidden_dim, 1)
@@ -100,20 +104,40 @@ class ActorCritic(nn.Module):
             nn.init.zeros_(self.tactics.weight)
             nn.init.zeros_(self.history_projection.weight)
         self.register_buffer("tactics_prior", torch.tensor(PRIOR_WEIGHTS, dtype=torch.float32), persistent=False)
+        self.candidates = CandidatePolicy(hidden_dim) if obs_dim == OBS_DIM else None
+        self.register_buffer("quality_scale", torch.tensor(float(quality_strength)))
+        self.enable_quality(quality_strength)
+
+    def enable_quality(self, strength=1.):
+        strength = float(strength)
+        if not np.isfinite(strength) or strength < 0:
+            raise ValueError("quality strength must be finite and nonnegative")
+        with torch.no_grad():
+            self.quality_scale.fill_(strength)
+
+    def soft_risk_loss(self, obs, logits, action_masks):
+        if self.candidates is None or not bool(self.quality_scale.item()):
+            return logits.sum() * 0.
+        risky = self.candidates.risk_mask(obs, action_masks)
+        present = risky.any(-1)
+        if not present.any():
+            return logits.sum() * 0.
+        probabilities = logits.masked_fill(~action_masks, -1e9).softmax(-1)
+        return (probabilities * risky).sum(-1)[present].mean()
 
     def _forward(self, x):
-        body_input = x
+        body_input = x[:, :PRE_QUALITY_OBS_DIM] if self.candidates is not None else x
         if self.tactics is not None:
-            body_input = x.clone()
+            body_input = body_input.clone()
             # The sequence reaches the policy through the GRU, not twice through
             # an additional flat copy of its tokens.
-            body_input[:, HISTORY_SEQUENCE_OFFSET:] = 0.
+            body_input[:, HISTORY_SEQUENCE_OFFSET:PRE_QUALITY_OBS_DIM] = 0.
             if self.tactics_strength == 0:
                 body_input[:, ACTION_TACTICS_OFFSET:PRE_STRATEGY_OBS_DIM] = 0.
             body_input[:, SELECTION_ROLE_OFFSET:HISTORY_SEQUENCE_OFFSET] *= self.strategy_strength
         h = self.body(body_input)
         if self.history_gru is not None and self.history_strength:
-            sequence = x[:, HISTORY_SEQUENCE_OFFSET:].reshape(-1, HISTORY_STEPS, HISTORY_WIDTH)
+            sequence = x[:, HISTORY_SEQUENCE_OFFSET:PRE_QUALITY_OBS_DIM].reshape(-1, HISTORY_STEPS, HISTORY_WIDTH)
             lengths = (sequence[:, :, 0] > .5).sum(1)
             if lengths.any():
                 output, _ = self.history_gru(sequence)
@@ -125,6 +149,8 @@ class ActorCritic(nn.Module):
             candidates = torch.nan_to_num(candidates, nan=0., posinf=2., neginf=0.)
             bias = (candidates * self.tactics_prior).sum(-1) + self.tactics(candidates).squeeze(-1)
             logits = logits + self.tactics_strength * bias.clamp(-MAX_PRIOR_ABS, MAX_PRIOR_ABS)
+        if self.candidates is not None and bool(self.quality_scale.item()):
+            logits = logits + self.quality_scale * self.candidates(x, h)
         if self.selection is not None:
             preview = x[:, LEGACY_OBS_DIM] > .5
             if preview.any():
@@ -189,7 +215,7 @@ class PPOAgent:
         np.random.seed(cfg.seed)
 
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-        self.net = ActorCritic(hidden_dim=cfg.hidden_dim, tactics_strength=getattr(cfg, 'action_tactics_strength', 1.0), history_strength=getattr(cfg, 'history_strength', 1.0), strategy_strength=getattr(cfg, 'strategy_strength', 1.0)).to(self.device)
+        self.net = ActorCritic(hidden_dim=cfg.hidden_dim, tactics_strength=getattr(cfg, 'action_tactics_strength', 1.0), history_strength=getattr(cfg, 'history_strength', 1.0), strategy_strength=getattr(cfg, 'strategy_strength', 1.0), quality_strength=getattr(cfg, 'quality_strength', 0.0)).to(self.device)
         self.opt = optim.Adam(self.net.parameters(), lr=cfg.lr)
 
     @torch.no_grad()
@@ -225,6 +251,9 @@ class PPOAgent:
     def update(self, buf: RolloutBuffer):
         if len(buf) == 0:
             return
+        if getattr(self.cfg, "mini_batch_size", 0) > 0:
+            from bounded_ppo import update_minibatches
+            return update_minibatches(self, buf)
 
         obs = torch.tensor(np.array(buf.obs), dtype=torch.float32, device=self.device)
         actions = torch.tensor(buf.actions, dtype=torch.long, device=self.device)
@@ -318,6 +347,11 @@ class PPOAgent:
             state["tactics.weight"] = torch.zeros_like(self.net.tactics.weight)
             print("Loaded earlier model: action tactics use the configured soft prior; learned correction initialized to zero.")
         current = self.net.state_dict()
+        if not any(key.startswith("candidates.") for key in state):
+            state.update({key: value for key, value in current.items() if key.startswith("candidates.")})
+            # Old models retain the exact legacy policy until a new trainer
+            # explicitly enables this persistent, train/evaluation-shared scale.
+            state["quality_scale"] = torch.zeros_like(current["quality_scale"])
         added = ('selection.lead_role_encoder.', 'selection.bench_role_encoder.',
                  'history_gru.', 'history_projection.', 'aux_action.', 'aux_head.')
         for key, value in current.items():

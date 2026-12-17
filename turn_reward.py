@@ -42,6 +42,9 @@ class TurnRewardPlayer(PPODoublesPlayer):
         self._turn_reward_lock = RLock()
         super().__init__(*args, **kwargs)
 
+    def _new_reward_ledger(self, role):
+        return TurnRewardLedger(role, failure_reserve=getattr(self, "failure_reserve", 0.0))
+
     def _state(self, battle=None, *, tag=None, messages=()):
         tag = tag or battle.battle_tag
         state = self._turn_rewards.get(tag)
@@ -56,7 +59,7 @@ class TurnRewardPlayer(PPODoublesPlayer):
                     break
         if role not in ('p1', 'p2'):
             return None
-        state = _BattleRewards(TurnRewardLedger(role, failure_reserve=getattr(self, "failure_reserve", 0.0)))
+        state = _BattleRewards(self._new_reward_ledger(role))
         self._turn_rewards[tag] = state
         backlog = self._reward_protocol.pop(tag, [])
         if backlog:

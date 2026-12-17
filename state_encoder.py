@@ -1,3 +1,4 @@
+from decision_quality import quality_features
 from strategy_history import recent_history_features
 from strategy_observation import strategy_features
 from selection_forecasts import selection_role_features
@@ -318,4 +319,5 @@ def embed_battle(battle, move_history=None, switch_history=None, flow=None, *, o
                            encode_action_tactics(battle, memory=decision_memory, own_sets=own_sets),
                            selection_role_features(battle, own_sets=own_sets),
                            strategy_features(battle, own_sets=own_sets, flow=flow),
-                           recent_history_features(battle, flow)]).astype(np.float32)
+                           recent_history_features(battle, flow),
+                           quality_features(battle, own_sets=own_sets, flow=flow, decision_memory=decision_memory)]).astype(np.float32)

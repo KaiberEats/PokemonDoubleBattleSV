@@ -31,6 +31,11 @@ class PPOConfig:
     strategy_strength: float = 1.0
     auxiliary_coef: float = 0.05
     failure_reserve: float = 0.0
+    quality_strength: float = 0.0
+    quality_loss_coef: float = 0.0
+    mini_batch_size: int = 0
+    target_kl: float = 0.02
+    value_clip_eps: float | None = None
     checkpoint_every: int = 0
     gamma: float = 0.99
     lam: float = 0.95
@@ -82,4 +87,7 @@ from strategy_history import HISTORY_SEQUENCE_DIM
 SELECTION_ROLE_OFFSET = PRE_STRATEGY_OBS_DIM
 STRATEGY_OFFSET = SELECTION_ROLE_OFFSET + SELECTION_ROLE_DIM
 HISTORY_SEQUENCE_OFFSET = STRATEGY_OFFSET + STRATEGY_DIM
-OBS_DIM = HISTORY_SEQUENCE_OFFSET + HISTORY_SEQUENCE_DIM
+PRE_QUALITY_OBS_DIM = HISTORY_SEQUENCE_OFFSET + HISTORY_SEQUENCE_DIM
+from quality_layout import QUALITY_DIM
+QUALITY_OFFSET = PRE_QUALITY_OBS_DIM
+OBS_DIM = PRE_QUALITY_OBS_DIM + QUALITY_DIM

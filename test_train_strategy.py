@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
 
-from config import OBS_DIM, PRE_STRATEGY_OBS_DIM
+from config import OBS_DIM, PRE_STRATEGY_OBS_DIM, PRE_QUALITY_OBS_DIM
 import train_strategy as runner
 import train_selection_reward as shared
 
@@ -59,7 +59,7 @@ class StrategyRunnerTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(manifest["action_tactics_version"],"action_tactics_v1")
             self.assertEqual(manifest["observation_dim"],OBS_DIM)
             self.assertEqual(manifest["pre_strategy_observation_dim"],PRE_STRATEGY_OBS_DIM)
-            self.assertEqual(OBS_DIM-PRE_STRATEGY_OBS_DIM,48+1960+1024)
+            self.assertEqual(PRE_QUALITY_OBS_DIM-PRE_STRATEGY_OBS_DIM,48+1960+1024)
             self.assertEqual(manifest["selection_roles"]["observation_dim"],48)
             self.assertEqual(len(manifest["selection_roles"]["feature_names"]),8)
             self.assertEqual(manifest["strategy_observation"]["observation_dim"],1960)

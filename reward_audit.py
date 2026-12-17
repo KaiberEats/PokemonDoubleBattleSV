@@ -16,11 +16,23 @@ RANDOM_CLASSES = {"random_miss", "random_inability", "random_protect_failure",
                   "target_gone"}
 
 
+def _declared_quality_outcome_waste(event):
+    """Narrow opt-in outcome-cost declaration, never a random-failure waiver."""
+    return (event.get("classification") == "executed_full_hp_heal_failure"
+            and event.get("quality_policy") == "latest90_quality_v1"
+            and event.get("outcome_waste") is True
+            and event.get("known_avoidable_at_selection") is False
+            and event.get("actual_outcome") == "heal_failed_full_hp"
+            and event.get("actual_hp_at_execution") == 1.0
+            and -.009 - 1e-12 <= event.get("raw", 0.) < 0.)
+
+
 def analyze_records(records, *, details=False):
     report = dict(battles=0, completed_battles=0, turns=0, audited_turns=0,
                   own_moves=0, events=0, raw_penalty=0.0, ledger_paid_penalty=0.0,
                   applied_penalty=0.0, skipped_cap=0.0, unapplied_events=0,
-                  missing_audit_turns=0, issues=[], classes={}, budget_states={})
+                  missing_audit_turns=0, outcome_waste_events=0, paid_outcome_waste=0.,
+                  issues=[], classes={}, budget_states={})
     battles, classes, states = set(), Counter(), {}
     events = []
     for row in records:
@@ -71,6 +83,9 @@ def analyze_records(records, *, details=False):
             state["raw_penalty"] += event["raw"]
             state["paid_penalty"] += event["paid"]
             state["skipped_cap"] += event["skipped_cap"]
+            if _declared_quality_outcome_waste(event):
+                report["outcome_waste_events"] += 1
+                report["paid_outcome_waste"] += event["paid"]
             issue = None
             recipient = event.get("recipient")
             if event.get("applied"):
@@ -86,7 +101,8 @@ def analyze_records(records, *, details=False):
             if (event["classification"] in RANDOM_CLASSES and event["paid"]
                     and not (event["classification"] == "opponent_protection" and not reserve)):
                 issue = "uncertain_outcome_was_penalized"
-            if reserve and not event.get("avoidable") and event["paid"]:
+            if (reserve and not event.get("avoidable") and event["paid"]
+                    and not _declared_quality_outcome_waste(event)):
                 issue = "reserved_policy_penalized_unconfirmed_failure"
             if issue:
                 report["issues"].append(dict(battle=row.get("battle"), turn=row["turn"], issue=issue,

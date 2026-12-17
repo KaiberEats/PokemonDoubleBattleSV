@@ -180,6 +180,45 @@ class FailureReserveTests(unittest.TestCase):
                 self.assertAlmostEqual(row['raw_parts'].get('avoidable_failure', 0), expected)
 
 
+class QualityOutcomeAuditTests(unittest.TestCase):
+    def event_record(self):
+        from quality_reward import QualityRewardLedger
+        from turn_reward import TurnRewardPlayer, _BattleRewards
+        from ppo import RolloutBuffer
+        book=QualityRewardLedger('p1', NoEffects(), failure_reserve=.05)
+        feed(book, INITIAL)
+        book.register_decision(1, 9)
+        feed(book, '|move|p1a: Own|Recover|p1a: Own\n|-fail|p1a: Own|heal')
+        row=finish_turn(book)
+        row['battle']='quality-outcome'
+        buf=RolloutBuffer();buf.add([0],9,0,0,False,0,[True])
+        state=_BattleRewards(book,targets={1:(buf,0)},pending={1:row})
+        TurnRewardPlayer._apply_ready(state)
+        return row
+
+    def test_only_explicit_new_policy_outcome_cost_is_accepted(self):
+        row=self.event_record()
+        self.assertEqual(analyze_records([row])['issues'], [])
+        for key in ('quality_policy','outcome_waste','known_avoidable_at_selection','actual_outcome','actual_hp_at_execution'):
+            copy=json.loads(json.dumps(row));copy['failure_audit'][0].pop(key)
+            self.assertTrue(analyze_records([copy])['issues'], key)
+        copy=json.loads(json.dumps(row))
+        copy['failure_audit'][0]['classification']='random_miss'
+        self.assertTrue(analyze_records([copy])['issues'])
+
+    def test_cli_reads_quality_outcome_with_linked_actual_rollout(self):
+        row=self.event_record()
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)/'quality.jsonl'
+            path.write_text(json.dumps(row)+'\n',encoding='utf-8')
+            stream=io.StringIO()
+            with contextlib.redirect_stdout(stream):
+                main([str(path)])
+            result=json.loads(stream.getvalue())
+            self.assertEqual(result['issues'],[])
+            self.assertAlmostEqual(result['applied_penalty'],-.003)
+
+
 class RecipientAuditTests(unittest.TestCase):
     def test_failure_penalty_and_log_point_to_normal_transition_not_replacement(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(PPODoublesPlayer, '_choose_move', fake_choose):

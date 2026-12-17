@@ -11,7 +11,7 @@ import math
 import numpy as np
 import torch
 
-from config import LOCAL_SERVER, TEAM_PATH, EVAL_FORMAT, PPOConfig, new_error_log_path
+from config import LOCAL_SERVER, TEAM_PATH, EVAL_FORMAT, PPOConfig, OBS_DIM, new_error_log_path
 from max_damage_player import MaxDamageDoublesPlayer
 from ppo import PPOAgent
 from players import PPODoublesPlayer as BasePPODoublesPlayer
@@ -223,6 +223,9 @@ async def main(n_eval=100, *, model=None, block_fake_out=False, seed=42,
                       seed=seed, block_fake_out=block_fake_out,
                       opponent_block_fake_out=False, action_tactics_strength=action_tactics_strength,
                       action_tactics_version=FEATURE_VERSION, include_mirrors=include_mirrors,
+                      observation_dim=OBS_DIM, candidate_policy_version="candidate_quality_v1",
+                      quality_strength=(float(agent.net.quality_scale.item())
+                                        if isinstance(getattr(agent.net, "quality_scale", None), torch.Tensor) else 0.0),
                       battles_per_pair=n_eval, non_mirror_pairs=len(pairs) - mirror_count,
                       mirror_pairs=mirror_count, results=results), indent=2), encoding="utf-8")
     print(f"evaluation results: {report}", flush=True)
