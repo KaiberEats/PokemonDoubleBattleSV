@@ -61,6 +61,7 @@ def update_minibatches(agent, buf):
         battle_kl=0., kl_guard=0., attempted_kl=0., clip_fraction=0., entropy=0.,
         policy_loss=0., value_loss=0., auxiliary_loss=0., risk_loss=0.,
         auxiliary_labels=0, gradient_norm=0., preview_rows=0, battle_rows=0,
+        damage_rank_loss=0., damage_rank_pairs=0, preview_entropy=0.,
         advantage_normalization="separate_preview_battle_full_rollout",
         kl_estimator="exact_categorical_on_rollout_states")
     agent.last_update_metrics = metrics
@@ -83,6 +84,10 @@ def update_minibatches(agent, buf):
     entropy_coef = _positive(cfg.entropy_coef, 'entropy_coef', zero=True)
     auxiliary_coef = _positive(getattr(cfg, 'auxiliary_coef', .05), 'auxiliary_coef', zero=True)
     risk_coef = _positive(getattr(cfg, 'quality_loss_coef', .1), 'quality_loss_coef', zero=True)
+    rank_coef = _positive(getattr(cfg, 'damage_rank_coef', 0.), 'damage_rank_coef', zero=True)
+    preview_entropy_coef = getattr(cfg, 'preview_entropy_coef', None)
+    if preview_entropy_coef is not None:
+        preview_entropy_coef = _positive(preview_entropy_coef, 'preview_entropy_coef', zero=True)
     value_clip = getattr(cfg, 'value_clip_eps', None)
     if value_clip is not None:
         value_clip = _positive(value_clip, 'value_clip_eps')
@@ -176,9 +181,10 @@ def update_minibatches(agent, buf):
         return dict(approximate_kl=overall, preview_kl=preview_kl, battle_kl=battle_kl,
                     kl_guard=max(overall, preview_kl, battle_kl),
                     clip_fraction=float(torch.cat(clipped).mean().item()),
-                    entropy=float(torch.cat(entropies).mean().item()))
+                    entropy=float(torch.cat(entropies).mean().item()),
+                    preview_entropy=float(torch.cat(entropies)[preview].mean().item()) if preview.any() else 0.)
 
-    weighted = dict(policy_loss=0., value_loss=0., auxiliary_loss=0., risk_loss=0., gradient_norm=0.)
+    weighted = dict(policy_loss=0., value_loss=0., auxiliary_loss=0., risk_loss=0., damage_rank_loss=0., gradient_norm=0.)
     accepted_samples = 0
     stop = False
     for _epoch in range(epochs):
@@ -204,9 +210,18 @@ def update_minibatches(agent, buf):
             risk_loss = logits.sum() * 0.
             if risk_coef and hasattr(agent.net, 'soft_risk_loss'):
                 risk_loss = agent.net.soft_risk_loss(obs[indices], logits, masks[indices])
-            entropy = distribution.entropy().mean()
-            loss = (policy_loss + value_coef * value_loss - entropy_coef * entropy
-                    + auxiliary_coef * auxiliary_loss + risk_coef * risk_loss)
+            entropies = distribution.entropy()
+            entropy = entropies.mean()
+            entropy_bonus = entropy_coef * entropy
+            if preview_entropy_coef is not None:
+                entropy_bonus = entropy_bonus + (preview_entropy_coef-entropy_coef)*(entropies*preview[indices]).mean()
+            rank_loss = logits.sum()*0.
+            rank_pairs = 0
+            if rank_coef:
+                from damage_ranking import damage_ranking_loss
+                rank_loss,rank_pairs = damage_ranking_loss(obs[indices],logits,masks[indices])
+            loss = (policy_loss + value_coef * value_loss - entropy_bonus
+                    + auxiliary_coef * auxiliary_loss + risk_coef * risk_loss + rank_coef * rank_loss)
             metrics['updates_attempted'] += 1
             if loss.ndim != 0 or not torch.isfinite(loss):
                 metrics.update(early_stop=True, stop_reason='non_finite_loss')
@@ -237,9 +252,10 @@ def update_minibatches(agent, buf):
                 break
             metrics.update(after)
             metrics['updates_accepted'] += 1
+            metrics['damage_rank_pairs'] += rank_pairs
             accepted_samples += len(indices)
             for key, value in (('policy_loss', policy_loss), ('value_loss', value_loss),
-                               ('auxiliary_loss', auxiliary_loss), ('risk_loss', risk_loss), ('gradient_norm', norm)):
+                               ('auxiliary_loss', auxiliary_loss), ('risk_loss', risk_loss), ('damage_rank_loss',rank_loss), ('gradient_norm', norm)):
                 weighted[key] += float(value.detach().item()) * len(indices)
         if stop:
             break

@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import patch, AsyncMock
 
 import train_latest as runner
 from latest_validation import summarize_validation
@@ -100,6 +100,7 @@ class RunnerTests(unittest.IsolatedAsyncioTestCase):
             if fail_stage is not None and agent.net.steps >= fail_stage:
                 raise RuntimeError("training interrupted")
         stack=ExitStack()
+        stack.enter_context(patch.object(runner,"check_showdown_connection",new_callable=AsyncMock))
         stack.enter_context(patch.object(runner,"ProgressPPOAgent",FakeAgent))
         stack.enter_context(patch.object(runner,"load_existing_model",return_value=True))
         stack.enter_context(patch.object(runner,"load_teams",return_value=TEAMS))
@@ -183,7 +184,7 @@ class RunnerTests(unittest.IsolatedAsyncioTestCase):
     async def test_protect_source_companions_and_calibration_against_extended_paths(self):
         with self.assertRaises(ValueError):
             runner.validate_branch(self.source,self.source,4,1)
-        for suffix in (".last.pt",".updates.jsonl",".validation","_00004.pt"):
+        for suffix in (".last.pt",".updates.jsonl",".decisions.jsonl",".validation","_00004.pt"):
             calibration=self.directory/("latest"+suffix)
             calibration.write_text("{}",encoding="utf-8")
             with patch.object(runner,"ProgressPPOAgent") as constructor:
@@ -234,6 +235,33 @@ class RunnerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["total_evaluation_battles"],0)
         self.assertTrue(self.directory.joinpath("latest.validation/baseline/results.json").is_file())
         self.assertEqual(self.source.read_bytes(),b"source remains intact")
+
+    async def test_unreachable_showdown_stops_before_model_allocation_and_records_reason(self):
+        stack,threads=self.patches([])
+        with stack,patch.object(runner,'check_showdown_connection',new_callable=AsyncMock,
+                              side_effect=RuntimeError('Cannot connect to Showdown')),patch.object(runner,'ProgressPPOAgent') as factory:
+            with self.assertRaisesRegex(RuntimeError,'Cannot connect'):
+                await runner.main(**self.options())
+            factory.assert_not_called()
+        self.assertFalse(self.output.exists())
+        self.assertFalse(self.directory.joinpath('latest.last.pt').exists())
+        result=json.loads(self.directory.joinpath('latest.run.json').read_text())
+        self.assertFalse(result['completed']);self.assertIn('Cannot connect',result['error'])
+        self.assertEqual(threads.call_args_list[-1].args,(6,))
+
+    async def test_refined_options_and_decision_log_are_routed_and_audited(self):
+        stack,_=self.patches([.5,.6,.7,.7])
+        with stack:
+            result=await runner.main(**self.options(damage_rank_coef=.05,preview_entropy_coef=.03,
+                focus_matchups=3,record_decisions=True,trainer_name='train_refined'))
+        self.assertEqual(result['trainer'],'train_refined')
+        self.assertEqual(result['refinements']['focus_matchups'],3)
+        for row in self.calls:
+            if row['kind']=='training':
+                self.assertEqual(row['cfg'].damage_rank_coef,.05)
+                self.assertEqual(row['cfg'].preview_entropy_coef,.03)
+                self.assertEqual(row['learner_kwargs']['decision_log_path'],str(self.output.with_suffix('.decisions.jsonl')))
+                self.assertEqual(row['cfg'].decision_log_path,row['learner_kwargs']['decision_log_path'])
 
     def test_cli_defaults(self):
         options=vars(runner.build_parser().parse_args([]))

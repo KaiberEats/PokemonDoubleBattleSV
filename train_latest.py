@@ -20,7 +20,7 @@ import torch
 
 from config import PPOConfig, OBS_DIM, LEGACY_OBS_DIM
 from latest_validation import (validate_model, verify_validation_report,
-                               development_rank, qualifies)
+                               development_rank, qualifies, check_showdown_connection)
 from matchup_curriculum import MatchupCurriculum
 from ppo import PPOAgent
 from quality_layout import QUALITY_VERSION, QUALITY_DIM, QUALITY_FEATURE_NAMES
@@ -44,6 +44,7 @@ def branch_paths(output, battles, checkpoint_every):
                  errors=output.with_suffix(".training_errors.jsonl"),
                  evaluations=output.with_suffix(".evaluations.jsonl"),
                  updates=output.with_suffix(".updates.jsonl"),
+                 decisions=output.with_suffix(".decisions.jsonl"),
                  validation=output.with_suffix(".validation"))
     checkpoints = {} if not checkpoint_every else {
         number: output.with_name(f"{output.stem}_{number:05d}{output.suffix}")
@@ -139,6 +140,19 @@ def _validate_options(values):
         raise ValueError("target must be in (0,1]; lr and target_kl must be positive")
     if values["failure_reserve"] > REWARD_CONFIG["negative_battle_budget"]:
         raise ValueError("failure_reserve exceeds the existing negative reward budget")
+    focus=values.get("focus_matchups",0)
+    if isinstance(focus,bool) or not isinstance(focus,int) or not 0 <= focus <= 25:
+        raise ValueError("focus_matchups must be between 0 and 25")
+    if not isinstance(values.get("record_decisions",False),bool):
+        raise ValueError("record_decisions must be boolean")
+    for name in ("damage_rank_coef","preview_entropy_coef"):
+        value=values.get(name)
+        if name == 'damage_rank_coef' and name in values and value is None:
+            raise ValueError("damage_rank_coef cannot be None")
+        if value is not None and (isinstance(value,bool) or not isinstance(value,Real) or not math.isfinite(value) or value < 0):
+            raise ValueError(f"{name} must be finite and nonnegative")
+    if values.get("trainer_name","train_latest") not in {"train_latest","train_refined"}:
+        raise ValueError("Unknown trainer_name")
     if not values["load_model"] or not values["save_model"]:
         raise ValueError("Both model paths must be nonempty")
 
@@ -150,7 +164,8 @@ async def main(parallel_battles=20, battles=20000, *, load_model=DEFAULT_LOAD_MO
                lr=1e-4, target_kl=.02, value_clip_eps=.2, quality_strength=1.,
                quality_loss_coef=.1, action_tactics_strength=1., history_strength=1.,
                strategy_strength=1., auxiliary_coef=.05, failure_reserve=.05,
-               selection_coefficients=None):
+               selection_coefficients=None, damage_rank_coef=0., preview_entropy_coef=None,
+               focus_matchups=0, record_decisions=False, trainer_name="train_latest"):
     _validate_options(locals())
     source, output = Path(load_model), Path(save_model)
     paths, checkpoints = validate_branch(source, output, battles, checkpoint_every,
@@ -169,9 +184,11 @@ async def main(parallel_battles=20, battles=20000, *, load_model=DEFAULT_LOAD_MO
         value_clip_eps=value_clip_eps, quality_strength=quality_strength,
         quality_loss_coef=quality_loss_coef, action_tactics_strength=action_tactics_strength,
         history_strength=history_strength, strategy_strength=strategy_strength,
-        auxiliary_coef=auxiliary_coef, failure_reserve=failure_reserve)
+        auxiliary_coef=auxiliary_coef, failure_reserve=failure_reserve,
+        damage_rank_coef=damage_rank_coef, preview_entropy_coef=preview_entropy_coef,
+        decision_log_path=str(paths['decisions']) if record_decisions else None)
     progress = dict(updated_episodes=0, last_saved_updated_episodes=0, updates=0)
-    metadata = dict(trainer="train_latest", started_at=_utc_now(), completed=False,
+    metadata = dict(trainer=trainer_name, started_at=_utc_now(), completed=False,
         load_model=str(source.resolve()), save_model=str(output.resolve()),
         last_model=str(paths["last"].resolve()), initial_sha256=source_hash,
         requested_training_battles=battles, completed_training_battles=0,
@@ -181,6 +198,10 @@ async def main(parallel_battles=20, battles=20000, *, load_model=DEFAULT_LOAD_MO
         confirm_per_matchup=confirm_per_matchup, target_win_rate=target_win_rate,
         checkpoint_every=checkpoint_every, seed=seed, torch_threads=torch_threads,
         observation_schema="decision_quality_v1", observation_dim=OBS_DIM,
+        refinements=dict(damage_rank_coef=damage_rank_coef,preview_entropy_coef=preview_entropy_coef,
+            focus_matchups=focus_matchups,curriculum_ema_alpha=.5 if focus_matchups else None,
+            record_decisions=record_decisions,request_sync="new public turn and opponent entry before normal actions",
+            ranking_scope="supported same-actor same-explicit-target attacks; partner action held fixed"),
         quality=dict(version=QUALITY_VERSION, dimension=QUALITY_DIM,
                      feature_names=list(QUALITY_FEATURE_NAMES), strength=quality_strength,
                      auxiliary_loss_coefficient=quality_loss_coef,
@@ -215,7 +236,7 @@ async def main(parallel_battles=20, battles=20000, *, load_model=DEFAULT_LOAD_MO
     old_threads = torch.get_num_threads()
     completed, agent, best, latest_development = 0, None, None, None
     confirmed_best_ids, confirmation_index = set(), 0
-    curriculum = MatchupCurriculum(teams, target=target_win_rate)
+    curriculum = MatchupCurriculum(teams, target=target_win_rate, focus_count=focus_matchups)
     rng = random.Random(seed)
 
     def persist():
@@ -226,6 +247,8 @@ async def main(parallel_battles=20, battles=20000, *, load_model=DEFAULT_LOAD_MO
         _write_manifest(paths["manifest"], metadata)
 
     async def measure(phase, count, purpose, phase_seed, *, model_path=None):
+        print(f"[latest] starting {phase}: {len(teams)**2*count} evaluation battles "
+              f"({len(teams)**2} matchups x {count}); training_battles={completed}",flush=True)
         directory = paths["validation"]/phase
         directory.mkdir(parents=True, exist_ok=False)
         phase_cfg = replace(cfg, error_log_path=str(directory/"errors.jsonl"))
@@ -276,9 +299,11 @@ async def main(parallel_battles=20, battles=20000, *, load_model=DEFAULT_LOAD_MO
     try:
         torch.set_num_threads(torch_threads)
         random.seed(seed); np.random.seed(seed%(2**32)); torch.manual_seed(seed)
+        await check_showdown_connection()
         agent = ProgressPPOAgent(cfg, update_log_path=paths["updates"], progress=progress)
         if not load_existing_model(agent, replace(cfg, model_path=str(source))):
             raise FileNotFoundError(f"Starting model disappeared: {source}")
+        print(f"[latest] device={getattr(agent,'device','unknown')}; saving initial branch: {paths['last']}",flush=True)
         agent.save(str(paths["last"]))
         baseline = await measure("baseline", eval_per_matchup, "development", seed)
         latest_development = baseline
@@ -305,6 +330,8 @@ async def main(parallel_battles=20, battles=20000, *, load_model=DEFAULT_LOAD_MO
                           failure_reserve=failure_reserve)
             if coefficients is not None:
                 kwargs["selection_coefficients"] = actual_coefficients
+            if record_decisions:
+                kwargs["decision_log_path"] = str(paths['decisions'])
             agent.net.train()
             await train_stage(agent, cfg, teams, "maxdamage", rng, count,
                 team_schedule=schedule, learner_class=LatestRewardPlayer, learner_kwargs=kwargs)
@@ -363,6 +390,10 @@ def build_parser():
     parser.add_argument("--load-model", default=DEFAULT_LOAD_MODEL)
     parser.add_argument("--save-model", default=DEFAULT_SAVE_MODEL)
     parser.add_argument("--selection-coefficients", default=None, metavar="JSON_PATH")
+    parser.add_argument("--damage-rank-coef", type=float, default=0.)
+    parser.add_argument("--preview-entropy-coef", type=float, default=None)
+    parser.add_argument("--focus-matchups", type=int, default=0)
+    parser.add_argument("--record-decisions", action="store_true")
     return parser
 
 

@@ -9,6 +9,7 @@ from collections import deque
 import copy
 import math
 import random
+from urllib.parse import urlsplit
 
 import numpy as np
 import torch
@@ -19,6 +20,28 @@ from max_damage_player import MaxDamageDoublesPlayer
 from train import training_account, run_training_battle, stop_players
 from training_errors import TrainingErrorRecorder
 from matchup_curriculum import ordered_matchups
+
+
+async def check_showdown_connection(timeout=5.):
+    """Fail promptly for an unreachable server; TCP reachability is not a login test."""
+    address=LOCAL_SERVER.websocket_url
+    parsed=urlsplit(address)
+    host=parsed.hostname
+    port=parsed.port or (443 if parsed.scheme == 'wss' else 80)
+    if not host or parsed.scheme not in {'ws','wss'}:
+        raise ValueError(f"Invalid Showdown websocket URL: {address}")
+    print(f"[latest] checking Showdown TCP connection: {host}:{port}",flush=True)
+    try:
+        _,writer=await asyncio.wait_for(asyncio.open_connection(host,port),timeout=timeout)
+    except (OSError,asyncio.TimeoutError) as error:
+        raise RuntimeError(f"Cannot connect to Showdown at {address}. Start the Showdown server "
+                           "in another terminal on this host and check LOCAL_SERVER in config.py.") from error
+    writer.close()
+    try:
+        await asyncio.wait_for(writer.wait_closed(),timeout=timeout)
+    except (OSError,asyncio.TimeoutError):
+        pass
+    print("[latest] Showdown TCP reachable; websocket login and battles are checked next",flush=True)
 
 
 def wilson_interval(wins, battles):
@@ -131,19 +154,35 @@ class FrozenArgmaxAgent:
 
 
 async def validate_model(agent,cfg,teams,*,battles_per_matchup,seed,phase,
-                         purpose="development",error_log_path=None,action_log_dir=None,model_path=None):
+                         purpose="development",error_log_path=None,action_log_dir=None,model_path=None,progress_interval=10.):
     pairs=ordered_matchups(teams)
     if isinstance(battles_per_matchup,bool) or not isinstance(battles_per_matchup,int) or battles_per_matchup<1:
         raise ValueError("battles_per_matchup must be a positive integer")
     parallel=getattr(cfg,"parallel_battles",20)
     if isinstance(parallel,bool) or not isinstance(parallel,int) or parallel<1:
         raise ValueError("parallel_battles must be positive")
+    if not math.isfinite(progress_interval) or progress_interval <= 0:
+        raise ValueError("progress_interval must be finite and positive")
     python_rng=random.getstate();numpy_rng=np.random.get_state();torch_rng=torch.get_rng_state()
     cuda_rng=torch.cuda.get_rng_state_all() if torch.cuda.is_initialized() else None
     original_mode=agent.net.training
-    rows=[];players=[];tasks=[]
+    rows=[];players=[];tasks=[];monitor=None;active={}
+    total=len(pairs)*battles_per_matchup
+    started=asyncio.get_running_loop().time()
+    def status():
+        elapsed=asyncio.get_running_loop().time()-started
+        wins=sum(row['result']=='win' for row in rows)
+        pending=', '.join(f"worker={worker+1}:{left}_vs_{right}" for worker,(left,right) in list(active.items())[:3])
+        print(f"[{phase}] completed={len(rows)}/{total} wins={wins} active={len(active)} "
+              f"elapsed={elapsed:.1f}s"+(f" waiting_on={pending}" if pending else ''),flush=True)
+    async def heartbeat():
+        while True:
+            await asyncio.sleep(progress_interval)
+            status()
     try:
         random.seed(seed);np.random.seed(seed%(2**32));torch.manual_seed(seed)
+        print(f"[{phase}] preparing frozen evaluation policy; battles={total}; "
+              f"parallel={min(parallel,total)}; per_battle_timeout={cfg.battle_timeout_seconds if hasattr(cfg,'battle_timeout_seconds') else 180}s",flush=True)
         frozen=FrozenArgmaxAgent(agent,model_path=model_path)
         recorder=TrainingErrorRecorder(error_log_path or cfg.error_log_path)
         jobs=deque((left,right,index) for index in range(battles_per_matchup) for left,right in pairs)
@@ -151,25 +190,43 @@ async def validate_model(agent,cfg,teams,*,battles_per_matchup,seed,phase,
             common=dict(error_recorder=recorder,battle_format=EVAL_FORMAT,
                         server_configuration=LOCAL_SERVER,max_concurrent_battles=1)
             first=next(iter(teams))
+            trace={}
+            if getattr(cfg,'decision_log_path',None):
+                from pathlib import Path
+                trace['decision_log_path']=str(Path(error_log_path or cfg.error_log_path).with_name('decisions.jsonl'))
             learner=PPODoublesPlayer(account_configuration=training_account("latestval"+str(number)),
-                ppo_agent=frozen,training=False,block_fake_out=False,team=teams[first],**common)
+                ppo_agent=frozen,training=False,block_fake_out=False,team=teams[first],**trace,**common)
             players.append(learner)
             opponent=MaxDamageDoublesPlayer(account_configuration=training_account("latestmax"+str(number)),
                 team=teams[first],**common)
             players.append(opponent)
+            first_job=True
             while jobs:
                 left,right,index=jobs.popleft()
+                active[number]=(left,right)
+                if first_job:
+                    print(f"[{phase}] worker={number+1} started {left} vs {right}",flush=True)
+                    first_job=False
                 learner.update_team(teams[left]);opponent.update_team(teams[right])
                 if action_log_dir is not None:
                     from pathlib import Path
                     learner.action_log_dir=Path(action_log_dir)/f"{left}_vs_{right}"
                 before=(learner.n_finished_battles,learner.n_won_battles,learner.n_lost_battles)
-                await run_training_battle(learner,opponent,cfg,battle_format=EVAL_FORMAT)
+                try:
+                    await run_training_battle(learner,opponent,cfg,battle_format=EVAL_FORMAT)
+                except Exception as error:
+                    print(f"[{phase}] worker={number+1} {left} vs {right} failed: "
+                          f"{type(error).__name__}: {error}; error_log={error_log_path or cfg.error_log_path}; "
+                          f"server={LOCAL_SERVER.websocket_url}",flush=True)
+                    raise
                 delta=(learner.n_finished_battles-before[0],learner.n_won_battles-before[1],learner.n_lost_battles-before[2])
                 if delta not in ((1,1,0),(1,0,1),(1,0,0)):
                     raise RuntimeError(f"Unexpected validation battle counters: {delta}")
                 rows.append(dict(learner_team=left,opponent_team=right,
                                  result="win" if delta[1] else "loss" if delta[2] else "draw"))
+                active.pop(number,None)
+                if len(rows)==1 or len(rows)%10==0 or len(rows)==total:status()
+        monitor=asyncio.create_task(heartbeat())
         tasks=[asyncio.create_task(worker(i)) for i in range(min(parallel,len(jobs)))]
         await asyncio.gather(*tasks)
         return summarize_validation(rows,tuple(teams),battles_per_matchup,phase=phase,seed=seed,purpose=purpose)
@@ -178,6 +235,9 @@ async def validate_model(agent,cfg,teams,*,battles_per_matchup,seed,phase,
             phase=phase,seed=seed,purpose=purpose)
         raise
     finally:
+        if monitor is not None:
+            monitor.cancel()
+            await asyncio.gather(monitor,return_exceptions=True)
         for task in tasks:
             if not task.done():task.cancel()
         if tasks:await asyncio.gather(*tasks,return_exceptions=True)

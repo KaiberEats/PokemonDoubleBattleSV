@@ -4,7 +4,7 @@ from contextlib import ExitStack
 import random
 from types import SimpleNamespace as NS
 import unittest
-from unittest.mock import AsyncMock,patch
+from unittest.mock import AsyncMock,Mock,patch
 import numpy as np
 import torch
 from torch import nn
@@ -109,5 +109,53 @@ class ValidationLifecycleTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(len(captured.exception.validation_report['cells']),25)
                 stop.assert_awaited_once();self.assertEqual(random.getstate(),state)
                 self.assertTrue(source.net.training)
+
+class ConnectionAndProgressTests(unittest.IsolatedAsyncioTestCase):
+    async def test_connection_preflight_closes_socket_and_describes_unreachable_server(self):
+        writer=NS(close=Mock(),wait_closed=AsyncMock())
+        with patch.object(validation.asyncio,'open_connection',new_callable=AsyncMock,return_value=(object(),writer)) as connect:
+            await validation.check_showdown_connection()
+        connect.assert_awaited_once()
+        writer.close.assert_called_once();writer.wait_closed.assert_awaited_once()
+        with patch.object(validation.asyncio,'open_connection',new_callable=AsyncMock,side_effect=ConnectionRefusedError()):
+            with self.assertRaisesRegex(RuntimeError,'Cannot connect to Showdown'):
+                await validation.check_showdown_connection()
+
+    async def test_connection_preflight_has_a_bounded_timeout(self):
+        async def hanging_connect(*args):await asyncio.Event().wait()
+        with patch.object(validation.asyncio,'open_connection',side_effect=hanging_connect):
+            with self.assertRaisesRegex(RuntimeError,'Start the Showdown server'):
+                await validation.check_showdown_connection(timeout=.01)
+
+    async def test_waiting_progress_is_visible_and_monitor_is_cleaned_after_success_or_failure(self):
+        import io
+        from contextlib import redirect_stdout
+        for fail in (False,True):
+            with self.subTest(fail=fail),ExitStack() as stack:
+                source=NS(net=TinyNet(),device=torch.device('cpu'))
+                stack.enter_context(patch.object(validation,'PPODoublesPlayer',FakePlayer))
+                stack.enter_context(patch.object(validation,'MaxDamageDoublesPlayer',FakePlayer))
+                async def battle(learner,opponent,*args,**kwargs):
+                    await asyncio.sleep(.03)
+                    if fail:raise TimeoutError('simulated battle timeout')
+                    learner.n_finished_battles+=1;learner.n_won_battles+=1
+                stack.enter_context(patch.object(validation,'run_training_battle',side_effect=battle))
+                stack.enter_context(patch.object(validation,'stop_players',new_callable=AsyncMock))
+                stream=io.StringIO();before=set(asyncio.all_tasks())
+                with redirect_stdout(stream):
+                    call=validation.validate_model(source,NS(parallel_battles=1,error_log_path='phase_errors.jsonl'),
+                        {'team1':'team1'},battles_per_matchup=1,seed=1,phase='baseline',progress_interval=.005)
+                    if fail:
+                        with self.assertRaises(TimeoutError):await call
+                    else:await call
+                text=stream.getvalue()
+                self.assertIn('preparing frozen evaluation policy; battles=1',text)
+                self.assertIn('worker=1 started team1 vs team1',text)
+                self.assertIn('completed=0/1',text)
+                self.assertIn('waiting_on=worker=1:team1_vs_team1',text)
+                if fail:self.assertIn('error_log=phase_errors.jsonl',text)
+                else:self.assertIn('completed=1/1',text)
+                self.assertFalse([task for task in asyncio.all_tasks() if task not in before and not task.done()])
+
 
 if __name__=='__main__':unittest.main()

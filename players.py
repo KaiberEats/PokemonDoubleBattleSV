@@ -21,9 +21,10 @@ from decision_memory import DecisionMemory
 from action_audit import audit_action_order
 
 class PPODoublesPlayer(TrainingDiagnosticsMixin, Player):
-    def __init__(self, ppo_agent, training=True, *args, block_fake_out=False, **kwargs):
+    def __init__(self, ppo_agent, training=True, *args, block_fake_out=False, decision_log_path=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.ppo_agent = ppo_agent
+        self.decision_log_path = decision_log_path
         self.training = training
         self.buffer = RolloutBuffer()
         self._last_obs = {}
@@ -41,6 +42,17 @@ class PPODoublesPlayer(TrainingDiagnosticsMixin, Player):
         self._last_decision_context = {}
         self._outcome_targets = {}
         self._final_outcomes = {}
+
+    def _action_request_ready(self, battle):
+        # Private requests may precede public switches and the new turn marker.
+        # Waiting is parser-driven: never sleep or block subsequent messages.
+        request = getattr(battle, "last_request", None) or getattr(battle, "_last_request", {}) or {}
+        if request.get("teamPreview") or any(request.get("forceSwitch", [])) or "active" not in request:
+            return True
+        previous = getattr(self, "_action_request_turns_sent", {}).get(battle.battle_tag, 0)
+        return (getattr(battle, "turn", 0) > previous
+                and any(mon is not None and not getattr(mon, "fainted", False)
+                        for mon in (getattr(battle, "opponent_active_pokemon", []) or [])))
 
     async def _handle_battle_message(self, split_messages):
         tag = split_messages[0][0].lstrip(">")
@@ -113,6 +125,13 @@ class PPODoublesPlayer(TrainingDiagnosticsMixin, Player):
         with TIMINGS.measure("inference"):
             action, logprob, value = self.ppo_agent.act(obs, action_mask)
         #print("after ppo act", flush=True)
+
+        if getattr(self, 'decision_log_path', None):
+            from decision_trace import record_decision
+            try:
+                record_decision(self.decision_log_path, battle, obs, action, action_mask)
+            except OSError as error:
+                self.logger.warning("Decision trace could not be written: %s", error)
 
         if self.training and battle.battle_tag in self._last_obs:
             previous_index = len(self.buffer)

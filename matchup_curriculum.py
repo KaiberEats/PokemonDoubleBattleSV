@@ -41,7 +41,7 @@ def development_rates(report, pairs):
 
 class MatchupCurriculum:
     def __init__(self, team_names, *, target=.9, uniform_fraction=.5,
-                 minimum_weight=.1, maximum_weight_ratio=4.):
+                 minimum_weight=.1, maximum_weight_ratio=4., focus_count=0, ema_alpha=.5):
         self.pairs = ordered_matchups(team_names)
         for name, value in (("target", target), ("uniform_fraction", uniform_fraction),
                             ("minimum_weight", minimum_weight), ("maximum_weight_ratio", maximum_weight_ratio)):
@@ -51,13 +51,37 @@ class MatchupCurriculum:
             raise ValueError("Invalid curriculum bounds")
         self.target, self.uniform_fraction = float(target), float(uniform_fraction)
         self.minimum_weight, self.maximum_weight_ratio = float(minimum_weight), float(maximum_weight_ratio)
+        if isinstance(focus_count, bool) or not isinstance(focus_count, int) or not 0 <= focus_count <= len(self.pairs):
+            raise ValueError("focus_count must be between zero and the number of matchups")
+        if isinstance(ema_alpha, bool) or not isinstance(ema_alpha, Real) or not math.isfinite(ema_alpha) or not 0 < ema_alpha <= 1:
+            raise ValueError("ema_alpha must be in (0,1]")
+        self.focus_count, self.ema_alpha = focus_count, float(ema_alpha)
+        self._ema_rates, self._last_validation_key = None, None
+        self.focus_pairs = ()
         self._uniform_deck = []
         self.last_summary = None
 
     def weights(self, validation=None):
         rates = development_rates(validation, self.pairs)
-        return {pair: self.minimum_weight*(1. + (self.maximum_weight_ratio-1.)
-                     *max(0., self.target-rates[pair])/self.target) for pair in self.pairs}
+        if self.focus_count and validation is not None:
+            key = (validation.get('phase'), validation.get('seed'),
+                   tuple((pair, rates[pair]) for pair in self.pairs))
+            if key != self._last_validation_key:
+                self._ema_rates = dict(rates) if self._ema_rates is None else {
+                    pair: self.ema_alpha*rates[pair]+(1-self.ema_alpha)*self._ema_rates[pair]
+                    for pair in self.pairs}
+                self._last_validation_key = key
+            rates = self._ema_rates
+            # Optimize the existing evaluate weighting while retaining an equal
+            # coverage half. A mirror cell represents twice as many eval games.
+            ranked = sorted(self.pairs, key=lambda pair:
+                (-(2 if pair[0] == pair[1] else 1)*max(0.,self.target-rates[pair]), pair))
+            self.focus_pairs = tuple(pair for pair in ranked if rates[pair] < self.target)[:self.focus_count]
+        else:
+            self.focus_pairs = ()
+        return {pair: (self.minimum_weight*(1. + (self.maximum_weight_ratio-1.)
+                     *max(0., self.target-rates[pair])/self.target)
+                     if not self.focus_pairs or pair in self.focus_pairs else 0.) for pair in self.pairs}
 
     def schedule(self, battles, validation=None, *, rng=None):
         if isinstance(battles, bool) or not isinstance(battles, int) or battles < 1:
@@ -84,5 +108,7 @@ class MatchupCurriculum:
             cells=[dict(learner_team=left, opponent_team=right,
                         training_battles=counts[(left,right)], deficit_weight=weights[(left,right)])
                    for left,right in self.pairs],
+            focus_count=self.focus_count, focus_pairs=[list(pair) for pair in self.focus_pairs],
+            ema_alpha=self.ema_alpha if self.focus_count else None,
             source="development validation only", replay_mixing=False)
         return schedule

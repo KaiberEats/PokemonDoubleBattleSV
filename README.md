@@ -366,3 +366,60 @@ git push origin main
 ```
 
 SSH先は `/scratch/kaitobaba/PokemonDoubleBattleSV` で `git pull --ff-only origin main`、`source .venv/bin/activate` の順に実行し、上の学習コマンドを使ってください。
+
+開始時は学習前に250戦（25対面×10戦）の初期評価を行います。評価中は完了戦数・経過時間・対戦待ちの対面を10秒ごとに表示します。開始前にShowdownへのTCP接続を最大5秒で確認し、接続できない場合は原因と起動先を表示します。TCP接続成功はWebSocketログインや対戦開始の成功を意味しません。対戦タイムアウト時は対面とエラーログの場所を表示します。
+
+## 評価後の改善版（train_refined.py）
+
+対MaxDamage 74.5%だった `models/latest_20261217_061348.pt` を読み込み、別名の `models/refined.pt` へ追加学習します。目標は確認評価90%で、学習前後の実測によって判断します。
+
+- PPOも通常行動の前に、相手の登場情報と新しい公開ターンが揃うのを待ちます。選出と倒された後の交代は別扱いで、相手情報を待って停止しません。既存モデルもこの通信修正を通るため、比較の開始時に元モデルを再評価します。
+- 既存のダメージ予測から、同じ使用者・同じ対象指定・同じ味方の行動における攻撃候補を比較し、小さな補助損失を加えます。無振り／252振りの近似に基づく教師であり、最適行動の証明ではありません。予測が未対応、味方ダメージあり、場の変化リスクあり、先制関係が違う場合などは対象外です。交代・変化技はこの比較へ混ぜません。
+- 比較には与ダメージの差だけでなく、撃破・先制撃破を悪化させない条件を付けます。候補は禁止せず、PPOのKL監視は補助損失による変更も含めて適用します。
+- 選出時だけ探索の係数を上げます。実際に選んだ確率を従来どおり保存し、PPOの確率と一致させます。
+- 半分を全25対面の均等学習、残りを開発評価で苦手な最大7対面へ配分します。勝率の移動平均と既存評価のミラー重みを使い、改善した対面は重点枠から戻します。確認評価は配分に使いません。
+- 開発評価は各対面30戦、通常2,000学習戦ごと。確認評価は各40戦です。評価戦数は追加学習の戦数に含みません。
+- 通常行動の初手と疑わしい行動だけ、相手情報・対象・無効判定・予測値を記録します。追加のモデル推論は行いません。
+
+観測は28,305次元、ネットワークとモデル保存形式、既存の報酬・上限、対戦相手のMaxDamageは従来のままです。新しい学習項目は改善版で有効になります。旧 `train_latest.py` の追加項目の既定値は無効です。
+
+Showdownを同じホストの別ターミナルで起動し、仮想環境を有効にして実行します。まず5,000戦で効果を確認する例です。
+
+```bash
+python -B train_refined.py --load-model models/latest_20261217_061348.pt --save-model models/refined.pt --battles 5000 --parallel-battles 20
+```
+
+- `models/refined.pt`：開発評価で選んだ最良モデル。初期モデルを超えなければ初期モデルの判断を保持します。
+- `models/refined.last.pt`：学習途中の直近モデル。
+- `models/refined.run.json`：元モデルのSHA256、設定、学習戦数、評価成績、最良モデルを選んだ時点。
+- `models/refined.updates.jsonl`：比較学習の損失・教師数・選出の探索度・KLなど。
+- `models/refined.decisions.jsonl`：学習中の初手と疑わしい行動の記録。
+- `models/refined.validation/<評価名>/decisions.jsonl`：評価中の行動記録。学習用の記録とは分離します。
+
+既存の評価で確認できます。
+
+```bash
+python -B evaluate.py --model models/refined.pt --battles 100 --seed 42
+```
+
+学習を延長する場合は、入力と出力を分けます。前回の重みからの継続学習で、Adamや乱数の完全な途中再開ではありません。
+
+```bash
+python -B train_refined.py --load-model models/refined.pt --save-model models/refined_next.pt --battles 10000 --parallel-battles 20 --seed 44
+```
+
+Git共有はdoublebattleフォルダー内で行います。
+
+```powershell
+git add -- ':(top,glob)*.py' README.md
+git commit -m "Improve PPO decisions and focused MaxDamage training"
+git push origin main
+```
+
+SSH先で更新を取り込み、上の学習コマンドを実行します。実行中のPythonは更新前に終了してください。
+
+```bash
+cd /scratch/kaitobaba/PokemonDoubleBattleSV
+git pull --ff-only origin main
+source .venv/bin/activate
+```

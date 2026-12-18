@@ -33,6 +33,9 @@ class PPOConfig:
     failure_reserve: float = 0.0
     quality_strength: float = 0.0
     quality_loss_coef: float = 0.0
+    damage_rank_coef: float = 0.0
+    preview_entropy_coef: float | None = None
+    decision_log_path: str | None = None
     mini_batch_size: int = 0
     target_kl: float = 0.02
     value_clip_eps: float | None = None
